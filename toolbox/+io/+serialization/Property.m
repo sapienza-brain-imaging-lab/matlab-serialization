@@ -6,8 +6,9 @@ classdef Property < handle
 	end
 
 	properties (GetAccess = public, SetAccess = ?io.serializable)
+		Enabled(1,1)				logical = true
 		SerializedName(1,1)			string {mustBeValidVariableName} = "prop"
-		XmlSerializationMode(1,1)	string {mustBeMember(XmlSerializationMode, ["element","attribute","text"])} = "element"
+		SerializationMode(1,1)		string {mustBeMember(SerializationMode, ["node","attribute","value"])} = "node"
 		Numeric(1,1)				logical = false
 		Optional(1,1)				logical = false
 		Encoder						{mustBeFunction} = []
@@ -26,19 +27,20 @@ classdef Property < handle
 						className = prop(i).Validation.Class.Name;
 					end
 					this(i) = io.serialization.Property(serClass, ...
-						prop(i).Name, ClassName=className); %#ok<AGROW>
+						prop(i).Name, ClassName=className, Enabled=~prop(i).Dependent); %#ok<AGROW>
 				end
 			end
 		end
 	end
 
 	methods (Access = ?io.serialization.Class)
-		function this = Property (DefiningClass, PropertyName, SerializedName, arg)
+		function this = Property (DefiningClass, PropertyName, arg)
 			arguments
 				DefiningClass					io.serialization.Class
 				PropertyName(1,1)				string
-				SerializedName(1,1)				string {mustBeValidVariableName} = PropertyName
-				arg.XmlSerializationMode(1,1)	string {mustBeMember(arg.XmlSerializationMode, ["element","attribute","text"])} = "element"
+				arg.Enabled(1,1)				logical = true
+				arg.SerializedName(1,1)			string {mustBeValidVariableName} = PropertyName
+				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])} = "node"
 				arg.Optional(1,1)				logical = false
 				arg.ClassName(1,1)				string = string(missing)
 				arg.Encoder						{mustBeFunction} = []
@@ -47,8 +49,9 @@ classdef Property < handle
 
 			this.DefiningClass = DefiningClass;
 			this.PropertyName = PropertyName;
-			this.SerializedName = SerializedName;
-			this.XmlSerializationMode = arg.XmlSerializationMode;
+			this.Enabled = arg.Enabled;
+			this.SerializedName = arg.SerializedName;
+			this.SerializationMode = arg.SerializationMode;
 			this.Optional = arg.Optional;
 			this.Encoder = arg.Encoder;
 			this.Decoder = arg.Decoder;
@@ -71,8 +74,8 @@ classdef Property < handle
 			if numel(this) < 2
 				builtin('disp', this);
 			else
-				disp(table([this.PropertyName]', [this.SerializedName]', [this.SerializedClass]', {this.Encoder}', {this.Decoder}', [this.XmlSerializationMode]', [this.Optional]', ...
-					'VariableNames', {'PropertyName', 'SerializedName', 'DataType', 'Encoder', 'Decoder', 'XmlSerializationMode', 'Optional'}))
+				disp(table([this.PropertyName]', [this.SerializedName]', [this.SerializedClass]', {this.Encoder}', {this.Decoder}', [this.SerializationMode]', [this.Optional]', ...
+					'VariableNames', {'PropertyName', 'SerializedName', 'DataType', 'Encoder', 'Decoder', 'SerializationMode', 'Optional'}))
 			end
 
 			function dt = getDataType (dt)

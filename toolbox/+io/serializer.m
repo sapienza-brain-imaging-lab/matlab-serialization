@@ -1,50 +1,99 @@
-classdef serializer < handle & matlab.mixin.Heterogeneous
-	properties (GetAccess = public, SetAccess = protected)
-		Format(1,1)				string
-	end
-
-	properties (GetAccess = public, SetAccess = private)
-		MissingString(1,:)		string
-		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
-		PrettyPrint(1,1)		logical = true
-	end
-
-	methods (Access = protected)
-		function this = serializer
-		end
-	end
-
+classdef (Abstract, AllowedSubclasses={?io.serialization.Encoder, ?io.serialization.Decoder}) serializer < handle & matlab.mixin.Heterogeneous
 	methods (Static, Access = public)
 		function reset
 			io.serialization.Dictionary.reset();
+		end
+
+		function [varargout] = encode (value, fileName, options, arg, optionsArg)
+			arguments
+				value
+				fileName(1,1)			string = string(missing)
+				options(1,1)			io.serialization.EncodingOptions = io.serialization.EncodingOptions
+				arg.Format(1,1)			string = "auto"
+				optionsArg.?io.serialization.EncodingOptions
+			end
+
+			hasFilename = strlength(fileName) > 0;
+			if arg.Format == "auto"
+				if hasFilename
+					parts = split(fileName, '.');
+					arg.Format = parts(end);
+				else
+					error('io:serialization:noformat', 'You must specify the output format of the encoding process.');
+				end
+			end
+
+			formatter = io.serialization.Dictionary.getFormatter(arg.Format);
+			fn = fieldnames(optionsArg);
+			for i=1:length(fn)
+				options.(fn{i}) = optionsArg.(fn{i});
+			end
+
+			encoder = io.serialization.Encoder(formatter, options);
+			node = encode(encoder, value);
+
+			serialized = serialize(formatter, node, options, fileName);
+			if nargout || ~hasFilename
+				varargout{1} = serialized;
+			end
+			if nargout > 1
+				varargout{2} = node;
+			end
+		end
+
+		function [value, varargout] = decode (serialized, className, options, arg, optionsArg)
+			arguments
+				serialized
+				className			string {mustBeNonzeroLengthText, mustBeScalarOrEmpty} = string.empty
+				options(1,1)		io.serialization.DecodingOptions = io.serialization.DecodingOptions
+				arg.Format(1,1)		string = "auto"
+				optionsArg.?io.serialization.DecodingOptions
+			end
+
+			hasFilename = false;
+			if ischar(serialized) || iscellstr(serialized) || isstring(serialized)
+				fileName = string(serialized);
+				if isscalar(fileName) && isfile(fileName)
+					hasFilename = true;
+				end
+			end
+			if arg.Format == "auto"
+				if hasFilename
+					parts = split(fileName, '.');
+					arg.Format = parts(end);
+				elseif isa(serialized, 'treenode')
+					arg.Format = "json";
+				else
+					error('io:serialization:noformat', 'You must specify the format of the value to be decoded.');
+				end
+			end
+
+			formatter = io.serialization.Dictionary.getFormatter(arg.Format);
+			fn = fieldnames(optionsArg);
+			for i=1:length(fn)
+				options.(fn{i}) = optionsArg.(fn{i});
+			end
+
+			if hasFilename
+				[node, serialized] = load(formatter, fileName, options);
+			else
+				node = deserialize(formatter, serialized, options);
+			end
+
+			decoder = io.serialization.Decoder(formatter, options);
+			value = decode(decoder, node, className);
+			if nargout > 1
+				varargout{1} = node;
+			end
+			if nargout > 2
+				varargout{2} = serialized;
+			end
 		end
 	end
 
 	methods (Static, Access = ?io.serialization.Dictionary)
 		function customizeSerialization (classInfo)
 			feval(classInfo.Name + ".customizeSerialization", classInfo);
-		end
-	end
-
-	methods (Static, Access = ?io.serializable)
-		function this = getEncoder (format)
-			this = io.serialization.Dictionary.getEncoder(format);
-		end
-
-		function this = getDecoder (format)
-			this = io.serialization.Dictionary.getDecoder(format);
-		end
-	end
-
-	methods (Access = protected)
-		function initialize (this, options)
-			this.MissingString(:) = [];
-			this.ReferenceFolder = pwd;
-			this.PrettyPrint = true;
-			fn = fieldnames(options);
-			for i=1:length(fn)
-				this.(fn{i}) = options.(fn{i});
-			end
 		end
 	end
 end

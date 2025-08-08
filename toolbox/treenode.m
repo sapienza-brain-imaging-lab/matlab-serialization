@@ -49,6 +49,28 @@ classdef treenode < handle & mixin.comparable
 			end
 		end
 
+		function that = copy (this, parent)
+			arguments
+				this(1,:)		treenode
+				parent			treenode {mustBeScalarOrEmpty} = treenode.empty
+			end
+
+			that = treenode.empty;
+			for i=1:length(this)
+				if isempty(parent)
+					that(i) = treenode(this(i).name);
+				else
+					that(i) = addChild(parent, this(i).name);
+					that(i).mode = this(i).mode;
+					that(i).prType = this(i).prType;
+					that(i).prRole = this(i).prRole;
+					that(i).prValue = this(i).prValue;
+					that(i).prValid = this(i).prValid;
+					copy(this(i).children, that(i));
+				end
+			end
+		end
+
 		function value = get.value (this)
 			if isempty(this.children)
 				value = this.prValue;
@@ -65,7 +87,7 @@ classdef treenode < handle & mixin.comparable
 					text = string(this.prValue);
 					text(ismissing(text)) = "NaN";
 				else
-					text = this.prValue;
+					text = this.prValue(:);
 				end
 				text = join(text);
 			else
@@ -383,10 +405,16 @@ classdef treenode < handle & mixin.comparable
 			for i=1:length(propname)
 				j = idx == i;
 				if sum(j) == 1
-					val.(propname(i)) = this.children(j).value;
+					propval = this.children(j).value;
 				else
-					val.(propname(i)) = {this.children(j).value};
+					propval = {this.children(j).value};
+					if all(cellfun(@isscalar, propval))
+						try %#ok<TRYNC>
+							propval = cat(2, propval{:});
+						end
+					end
 				end
+				val.(propname(i)) = propval;
 			end
 		end
 

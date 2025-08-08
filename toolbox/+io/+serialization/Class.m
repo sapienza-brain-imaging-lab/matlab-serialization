@@ -19,7 +19,6 @@ classdef Class < handle
 
 	properties (GetAccess = public, SetAccess = immutable)
 		ClassTree(:,1)		string
-		Serializable(1,1)	logical = false
 		Customized(1,1)		logical = false
 	end
 
@@ -27,86 +26,88 @@ classdef Class < handle
 		metaClass			matlab.metadata.Class
 	end
 
-	methods (Access = ?io.serialization.Dictionary)
+	methods (Access = public) %?io.serialization.Dictionary)
 		function this = Class (className)
 			arguments
 				className(1,1)	string
 			end
 
 			this.metaClass = matlab.metadata.Class.fromName(className);
-			this.Name = this.metaClass.Name;
-			this.ClassTree = serializableClassTree(this.metaClass);
-			if isempty(this.ClassTree)
-				props = filterProperties(this, false, true);
-				this.PropertyList = io.serialization.Property.standard(this, props);
-			else
-				this.ClassTree = this.ClassTree(2:end-1);
-				this.Serializable = true;
-				props = filterProperties(this, true, true);
-				this.PropertyList = io.serialization.Property.standard(this, props);
-
-				customizer = this.metaClass.MethodList(strcmp({this.metaClass.MethodList.Name}, 'customizeSerialization'));
-				this.Customized = ~isempty(customizer) && customizer.DefiningClass.Name == className && checkAccess({customizer.Access});
+			if isempty(this.metaClass)
+				error('io:serialization:nosuchclass', 'Unknown class "%s".', className);
 			end
+			this.Name = this.metaClass.Name;
+			this.ClassTree = getClassTree(this.metaClass);
+
+			prop = listAccessibleProperties(this);
+			className = getPropertyClass(this, prop);
+			enabled = getEnabledProperties(this, prop);
+			optional = getOptionalProperties(this, prop);
+			for i=1:length(prop)
+				this.PropertyList(i) = io.serialization.Property(this, ...
+					prop(i).Name, ClassName=className(i), Enabled=~enabled(i), Optional=optional(i));
+			end
+
+			this.Customized = any(strcmp(listAccessibleMethods(this, true), 'customizeSerialization'));
 		end
 	end
 
 	methods
-		function set.PropertyList (this, prop)
-			if ~all([prop.DefiningClass] == this)
-				error('You are trying to assign properties of another class.');
-			end
-			this.PropertyList = prop;
-		end
-
 		function prop = Property (this, name)
 			arguments
-				this(1,1)			io.serialization.Class
-				name(1,:)			string
+				this(1,1)	io.serialization.Class
+				name(1,:)	string
 			end
 
 			[ex,idx] = ismember(name, string([this.PropertyList.PropertyName]));
 			if ~all(ex)
-				error('Property "%s" does not exist in class "%s".', name(find(~ex,1)), this.Name);
+				error('io:serialization:nosuchproperty', 'Property "%s" does not exist in class "%s".', name(find(~ex,1)), this.Name);
 			end
 			prop = this.PropertyList(idx);
 		end
 	end
 
 	methods (Access = ?io.serializable)
-		function prop = addProperty (this, propertyName)
-			arguments
-				this(1,1)			io.serialization.Class
-				propertyName(1,1)	string {mustBeValidVariableName}
-			end
-
-			if any(string([this.PropertyList.PropertyName]) == propertyName)
-				return;
-			end
-
-			props = filterProperties(this, true, false);
-			props = props(strcmp(propertyName, {props.Name}));
-			if isempty(props)
-				error('Class "%s" does not define property "%s", or it''s inaccessible to the serializer.', this.Name, propertyName);
-			end
-			prop = io.serialization.Property.standard(this, props);
-			this.PropertyList(end+1) = prop;
-		end
-
-		function addCustomProperty (this, propertyName, arg)
+		function addProperty (this, propertyName, arg)
 			arguments
 				this(1,1)						io.serialization.Class
 				propertyName(1,1)				string {mustBeValidVariableName}
 				arg.ClassName(1,1)				string {mustBeNonzeroLengthText}
 				arg.Encoder(1,1)				function_handle
 				arg.Decoder(1,1)				function_handle
-				arg.XmlSerializationMode(1,1)	string {mustBeMember(arg.XmlSerializationMode, ["element","attribute","text"])}
+				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])}
 				arg.Optional(1,1)				logical
 			end
 
+			if any(string([this.PropertyList.PropertyName]) == propertyName)
+				error('io:serialization:duplicateproperty', 'Class "%s" already defines property "%s".', this.Name, propertyName);
+			end
 			arg = namedargs2cell(arg);
-			prop = io.serialization.Property(this, string(missing), propertyName, arg{:});
+			prop = io.serialization.Property(this, string(missing), 'SerializedName', propertyName, arg{:});
 			this.PropertyList(end+1) = prop;
+		end
+
+		function sortProperties (this, order)
+			arguments
+				this(1,1)	io.serialization.Class
+				order(1,:)
+			end
+
+			if isnumeric(order)
+				if ~isequal(sort(order), 1:length(this.PropertyList))
+					error('io:serialization:sort', 'Invalid sorting value.')
+				end
+			elseif ischar(order) || iscellstr(order) || isstring(order)
+				order = string(order);
+				names = string([this.PropertyList.SerializedName]);
+				if ~isequal(sort(order), sort(names))
+					error('io:serialization:sort', 'Invalid sorting value.')
+				end
+				[~,order] = ismember(order, names);
+			else
+				error('io:serialization:sort', 'Invalid sorting value.')
+			end
+			this.PropertyList = this.PropertyList(order);
 		end
 	end
 
@@ -116,16 +117,76 @@ classdef Class < handle
 		end
 	end
 
-	methods (Access = private)
-		function prop = filterProperties (this, filterOwn, filterTransient)
+	methods (Access = public) %private)
+		function prop = listAccessibleProperties (this)
 			prop = this.metaClass.PropertyList;
-			if ~isempty(prop) && filterOwn
-				prop = prop([prop.DefiningClass] == this.metaClass);
+			if ~isempty(prop)
+				prop = prop([prop.DefiningClass] == this.metaClass & [prop.Constant] == false);
 			end
 			prop = prop(checkAccess({prop.GetAccess}) & checkAccess({prop.SetAccess}));
-			if filterTransient
-				prop([prop.Transient] | [prop.Dependent]) = [];
-			end		
+			prop([prop.Transient]) = [];
+		end
+
+		function meth = listAccessibleMethods (this, static)
+			meth = this.metaClass.MethodList;
+			if ~isempty(meth)
+				meth = meth([meth.DefiningClass] == this.metaClass & [meth.Static] == static);
+			end
+			meth = meth(checkAccess({meth.Access}));
+			meth = string({meth.Name});
+		end
+
+		function className = getPropertyClass (~, prop)
+			className = repmat(string(missing), size(prop));
+			for i=1:length(prop)
+				if ~isempty(prop(i).Validation) && ~isempty(prop(i).Validation.Class)
+					className(i) = string(prop(i).Validation.Class.Name);
+				end
+			end
+		end
+
+		function enabled = getEnabledProperties (this, prop)
+			[serializableProps, found] = getConstantProperty(this, "serializableProperties");
+			if found && (ischar(serializableProps) || iscellstr(serializableProps) || isstring(serializableProps))
+				enabled = ismember({prop.Name}, string(serializableProps));
+			else
+				[dependent, found] = getConstantProperty(this, "serializeDependentProperties");
+				if found && islogical(dependent) && isscalar(dependent) && dependent == true
+					enabled = true(size(prop));
+				else
+					enabled = ~[prop.Dependent];
+				end
+			end
+		end
+
+		function optional = getOptionalProperties (this, prop)
+			[optional, found] = getConstantProperty(this, "optionalProperties");
+			if found && (ischar(optional) || iscellstr(optional) || isstring(optional))
+				optional = ismember({prop.Name}, string(optional));
+			else
+				optional = false(size(prop));
+			end
+		end
+
+		function [val, found] = getConstantProperty (this, name)
+			arguments
+				this(1,1)	io.serialization.Class
+				name(1,1)	string
+			end
+
+			prop = this.metaClass.PropertyList;
+			if ~isempty(prop)
+				prop = prop([prop.DefiningClass] == this.metaClass & [prop.Constant] == true);
+			end
+			prop = prop(checkAccess({prop.GetAccess}));
+			prop = prop(strcmp({prop.Name}, name));
+			if isempty(prop)
+				found = false;
+				val = [];
+			else
+				found = true;
+				val = prop.DefaultValue;
+			end
 		end
 	end
 end
@@ -167,7 +228,7 @@ function val = mustBeValidString (val)
 	end
 end
 
-function classNames = serializableClassTree (metaClass)
+function classNames = getClassTree (metaClass)
 	foundPaths = followParents(metaClass, matlab.metadata.Class.empty);
 	if isempty(foundPaths)
 		classNames = {};
@@ -176,11 +237,12 @@ function classNames = serializableClassTree (metaClass)
 	G = buildGraph(foundPaths);
 	order = toposort(G);
 	classNames = G.Nodes.Name(order);
+	classNames(end) = [];
 end
 
 function foundPaths = followParents (metaClass, parentPath)
 	foundPaths = {};
-	if metaClass.Name == "io.serializable"
+	if metaClass.Name == "io.serializable" || metaClass.Name == "handle" || startsWith(metaClass.Name, "matlab.")
 		foundPaths = {parentPath};
 		return;
 	end

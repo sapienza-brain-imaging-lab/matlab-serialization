@@ -1,125 +1,200 @@
-classdef Encoder < io.serializer
-	properties (Access = private, Transient)
-		currentNode
+classdef (Sealed) Encoder < io.serializer
+	properties (GetAccess = public, SetAccess = immutable)
+		Formatter
+		Options
 	end
 
-	methods (Access = ?io.serializable, Sealed)
-		function value = encode (this, obj, fileName, options)
+	methods
+		function this = Encoder (formatter, options)
 			arguments
-				this(1,1)		io.serialization.Encoder
-				obj				io.serializable
-				fileName(1,1)	string = string(missing)
-				options(1,1)	struct = struct
+				formatter(1,1)	io.serialization.Formatter
+				options(1,1)	io.serialization.EncodingOptions
 			end
 
-			initialize(this, options);
-			this.currentNode = [];
-			nodes = encodeArray(this, [], obj);
-			value = serializeNodes(this, nodes);
-			if ~ismissing(fileName)
-				saveToFile(this, value, fileName);
+			this.Formatter = formatter;
+			this.Options = options;
+		end
+
+		function node = encode (this, value)
+			arguments (Input)
+				this(1,1)		io.serialization.Encoder
+				value
+			end
+
+			arguments (Output)
+				node(1,:)	treenode
+			end
+
+			if isa(value, 'treenode')
+				node = value;
+			else
+				node = encodeValue(this, [], "", value);
+			end
+			if length(node) > 1 && ~this.Formatter.SupportArrayRoot
+				root = treenode(this.Options.RootName);
+				copy(node, root);
+				node = root;
 			end
 		end
 	end
 
 	methods (Access = private)
-		function node = encodeArray (this, node, obj)
-			[classInfo, classTree] = io.serialization.Dictionary.getClass(class(obj));
-			if isempty(node)
-				node = createRootNodes(this, obj, classInfo, classTree);
+		function node = encodeValue (this, parent, name, value)
+			if strlength(this.Options.MissingString) > 0 && isstringish(value)
+				value = string(value);
+				value(~(strlength(value) > 0)) = this.Options.MissingString;
 			end
-			for i=1:numel(node)
-				if classInfo.Serializable
-					for j=1:length(classTree)
-						node(i) = encodeClassInstance(this, obj(i), node(i), classTree(j));
+			if istable(value)
+				value = table2struct(value);
+			end
+
+			if isprimitive(value)
+				node = createNode(this, parent, name);
+				node.value = value;
+			elseif isa(value, 'function_handle')
+				node = createNode(this, parent, name);
+				node.value = func2str(value);
+			elseif iscell(value)
+				node = treenode.empty;
+				for i=1:numel(value)
+					node(i) = encodeValue(this, parent, name, value{i});
+				end
+			elseif isstruct(value)
+				node = treenode.empty;
+				for i=1:numel(value)
+					node(i) = encodeStructure(this, parent, name, value(i));
+				end
+			elseif isobject(value)
+				node = encodeObjectArray(this, parent, name, value);
+			else
+				warning('io:encoder:cannotserialize', 'Cannot serialize object of type "%s".', class(value));
+			end
+		end
+
+		function node = encodeStructure (this, parent, name, S)
+			node = createNode(this, parent, name);
+			fn = string(fieldnames(S));
+
+			if any(fn == this.Options.ValueField) && isprimitive(S.(this.Options.ValueField))
+				child = addChild(node, this.Options.ValueField, S.(this.Options.ValueField));
+				child.role = "value";
+				fn(fn == this.Options.ValueField) = [];
+			end
+
+			if any(fn == this.Options.AttributeField)
+				attr = S.(this.Options.AttributeField);
+				if ~isstruct(attr) || ~isscalar(attr)
+					error('io:encoder:attributesscalar', 'Attributes should be passed as a scalar struct.');
+				end
+				afn = fieldnames(attr);
+				for i=1:length(afn)
+					aval = attr.(afn{i});
+					if isprimitive(aval)
+						child = addChild(node, afn{i}, aval);
+						child.role = "attribute";
+					else
+						error('io:encoder:attributesnotprimitive', 'Attributes should only contain primitive values.');
 					end
 				end
-				node(i) = encodeClassInstance(this, obj(i), node(i), classInfo);
+				fn(fn == arg.attributes) = [];
+			end
+
+			for i=1:length(fn)
+				child = encodeValue(this, node, fn(i), S.(fn(i)));
+				if strlength(this.Options.AttributeField) > 0
+					[child.role] = deal("node");
+				else
+					[child.role] = deal("attribute");
+				end
+			end
+		end
+
+		function node = encodeObjectArray (this, parent, name, obj)
+			[classInfo, classTree] = io.serialization.Dictionary.getClass(class(obj));
+			if strlength(name) == 0
+				name = classInfo.StructNodeName;
+			end
+			node = treenode.empty;
+			for i=1:numel(obj)
+				node(i) = createNode(this, parent, name);
+				for j=1:length(classTree)
+					encodeClassInstance(this, obj(i), node(i), classTree(j));
+				end
+				encodeClassInstance(this, obj(i), node(i), classInfo);
 			end
 			if ~isempty(classInfo.AfterEncoding)
 				node = classInfo.AfterEncoding(obj, node, this);
 			end
-			if length(node) > 1 && strlength(classInfo.DictionaryKey) > 0
+			if this.Formatter.SupportDictionaries && length(node) > 1 && strlength(classInfo.DictionaryKey) > 0
 				node = array2dict(this, node, classInfo.DictionaryKey);
 			end
 		end
 
-		function node = encodeClassInstance (this, obj, node, classInfo)
+		function node = encodeClassInstance (this, obj, parent, classInfo)
 			if ~isempty(classInfo.BeforeEncoding)
-				obj = classInfo.BeforeEncoding(obj, node, this);
+				obj = classInfo.BeforeEncoding(obj, parent, this);
 			end
+			node = cell(size(classInfo.PropertyList));
 			for i=1:length(classInfo.PropertyList)
-				node = encodeClassProperty(this, obj, node, classInfo.PropertyList(i));
+				if classInfo.PropertyList(i).Enabled
+					node{i} = encodeClassProperty(this, obj, parent, classInfo.PropertyList(i));
+				end
 			end
+			node = cat(2, node{:});
 		end
 
-		function node = encodeClassProperty (this, obj, node, property)
+		function node = encodeClassProperty (this, obj, parent, property)
 			if ismissing(property.PropertyName)
 				value = [];
 			else
 				value = obj.(property.PropertyName);
 			end
 			if ~isempty(property.Encoder)
-				value = feval(property.Encoder, obj, value);
+				value = feval(property.Encoder, obj, value, this);
 			end
-			if ~property.Optional || ~all(ismissing(value(:)))
-				node = encodeProperty(this, node, property, value);
-			end
-		end
-	end
-
-	methods (Access = protected)
-		function node = encodeProperty (this, node, property, value)
-			node = encodeValue(this, node, property.SerializedName, value);
-		end
-
-		function node = encodeValue (this, node, name, value)
-			if ischar(value) || iscellstr(value) || isstring(value)
-				value = string(value);
-				if ~isempty(this.MissingString)
-					value(~(strlength(value) > 0)) = this.MissingString(1);
-				end
-			end
-			if isempty(value)
-				value = [];
-			elseif istable(value)
-				value = table2struct(value);
-			elseif iscell(value)
-				for i=1:numel(value)
-					node = encodeValue(this, node, name, value{i});
-				end
-			end
-			if isnumeric(value) || isstring(value) || islogical(value)
-				node = encodePrimitiveValue(this, node, name, value);
-			elseif isstruct(value)
-				fn = fieldnames(value);
-				value = struct2cell(value(:));
-				subnode = createSubNodes(this, name, size(value,2));
-				for i=1:size(value,2)
-					for j=1:numel(fn)
-						subnode(i) = encodeValue(this, subnode(i), fn{j}, value{j,i});
-					end
-				end
-				node = assignSubNodes(this, node, name, subnode);
-			elseif isobject(value)
-				subnode = createSubNodes(this, name, size(value));
-				subnode = encodeArray(this, subnode, value);
-				node = assignSubNodes(this, node, name, subnode);
+			if property.Optional && all(ismissing(value(:)))
+				node = treenode.empty;
 			else
-				warning('Cannot serialize object of type "%s".', class(value));
+				node = encodeValue(this, parent, property.SerializedName, value);
+				if ~isempty(node)
+					[node.role] = deal(property.SerializationMode);
+				end
 			end
 		end
 
-		function node = array2dict(~, node, ~)
+		function node = createNode (this, parent, name)
+			if isempty(parent)
+				if strlength(name) > 0
+					node = treenode(name);
+				else
+					node = treenode(this.Options.RootName);
+				end
+			else
+				node = addChild(parent, name);
+			end
+		end
+
+		function node = array2dict(~, node, dictionaryKey)
+			for i=1:length(node)
+				children = node(i).children;
+				key = string([children.name] == dictionaryKey);
+				name = children(key).value;
+				children(key) = [];
+				node(i) = treenode(name);
+				copy(children, node(i));
+			end
 		end
 	end
+end
 
-	methods (Access = protected, Abstract)
-		node = createRootNodes (this, obj, classInfo, classTree)
-		node = createSubNodes (this, name, siz)
-		node = encodePrimitiveValue (this, node, name, value)
-		node = assignSubNodes (this, parent, name, node)
-		str = serializeNodes (this, node)
-		saveToFile (this, str, fileName)
-	end
+function flag = isnumerish (val)
+	flag = isnumeric(val) && ~isenum(val);
+end
+
+function flag = isstringish (val)
+	flag = isenum(val) || ischar(val) || iscellstr(val) || isstring(val);
+end
+
+function flag = isprimitive (val)
+	flag = islogical(val) || isnumerish(val) || isstringish(val);
 end
