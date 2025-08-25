@@ -4,30 +4,30 @@ classdef (Abstract, AllowedSubclasses={?io.serialization.Encoder, ?io.serializat
 			io.serialization.Dictionary.reset();
 		end
 
-		function [varargout] = encode (value, fileName, options, arg, optionsArg)
+		function [varargout] = encode (value, fileName, options, args)
 			arguments
 				value
 				fileName(1,1)			string = string(missing)
 				options(1,1)			io.serialization.EncodingOptions = io.serialization.EncodingOptions
-				arg.Format(1,1)			string = "auto"
-				optionsArg.?io.serialization.EncodingOptions
+				args.?io.serialization.EncodingOptions
+			end
+
+			fn = fieldnames(args);
+			for i=1:length(fn)
+				options.(fn{i}) = args.(fn{i});
 			end
 
 			hasFilename = strlength(fileName) > 0;
-			if arg.Format == "auto"
+			if options.Format == "auto"
 				if hasFilename
 					parts = split(fileName, '.');
-					arg.Format = parts(end);
+					options.Format = parts(end);
 				else
 					error('io:serialization:noformat', 'You must specify the output format of the encoding process.');
 				end
 			end
 
-			formatter = io.serialization.Dictionary.getFormatter(arg.Format);
-			fn = fieldnames(optionsArg);
-			for i=1:length(fn)
-				options.(fn{i}) = optionsArg.(fn{i});
-			end
+			formatter = io.serialization.Dictionary.getFormatter(options.Format);
 
 			encoder = io.serialization.Encoder(formatter, options);
 			node = encode(encoder, value);
@@ -61,7 +61,7 @@ classdef (Abstract, AllowedSubclasses={?io.serialization.Encoder, ?io.serializat
 				if hasFilename
 					parts = split(fileName, '.');
 					arg.Format = parts(end);
-				elseif isa(serialized, 'treenode')
+				elseif isa(serialized, 'io.serialization.EncodedNode')
 					arg.Format = "json";
 				else
 					error('io:serialization:noformat', 'You must specify the format of the value to be decoded.');

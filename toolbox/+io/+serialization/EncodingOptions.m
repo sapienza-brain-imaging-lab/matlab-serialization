@@ -1,5 +1,6 @@
 classdef EncodingOptions
 	properties (Access = public)
+		Format(1,1)				string = "auto"
 		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
 		Encoding(1,1)			string = "UTF-8"
 		MissingString(1,1)		string = missing

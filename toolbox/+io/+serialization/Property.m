@@ -8,9 +8,11 @@ classdef Property < handle
 	properties (GetAccess = public, SetAccess = ?io.serializable)
 		Enabled(1,1)				logical = true
 		SerializedName(1,1)			string {mustBeValidVariableName} = "prop"
+		ArrayItemName(1,1)			string {mustBeValidVariableName} = "Item"
 		SerializationMode(1,1)		string {mustBeMember(SerializationMode, ["node","attribute","value"])} = "node"
 		Numeric(1,1)				logical = false
 		Optional(1,1)				logical = false
+		Array(1,1)					logical = false
 		Encoder						{mustBeFunction} = []
 		Decoder						{mustBeFunction} = []
 	end

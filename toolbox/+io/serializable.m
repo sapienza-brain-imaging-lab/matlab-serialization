@@ -37,29 +37,15 @@ classdef (HandleCompatible, Abstract) serializable
 		end
 	end
 
-	methods (Access = ?io.serializer, Sealed)
-		function encodeSerializableObjectArray (this)
-			beforeEncoding(this);
-			encodeObjectArray(this);
-			afterEncoding(this);
+	methods (Access = ?io.serialization.ObjectEncoder, Sealed, Hidden)
+		function encodeScalarSerializableObject (this, encoder)
+			encodeObject(this, encoder);
 		end
 	end
 
 	methods (Access = protected)
-		function beforeEncoding (~)
-		end
-
-		function encodeObjectArray (this)
-			for i=1:numel(this)
-				encodeObject(this(i));
-			end
-		end
-
-		function encodeObject (this)
-
-		end
-
-		function afterEncoding (~)
+		function encodeObject (~, encoder)
+			encodeScalarObject(encoder);
 		end
 	end
 end

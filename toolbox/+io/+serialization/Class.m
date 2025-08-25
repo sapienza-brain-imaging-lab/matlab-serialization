@@ -14,7 +14,7 @@ classdef Class < handle
 		BeforeDecoding		{mustBeFunction} = []
 		AfterDecoding		{mustBeFunction} = []
 		DictionaryKey(1,1)	string = missing
-		StructNodeName(1,1)	string = missing
+		RootName(1,1)		string = missing
 	end
 
 	properties (GetAccess = public, SetAccess = immutable)
@@ -45,7 +45,7 @@ classdef Class < handle
 			optional = getOptionalProperties(this, prop);
 			for i=1:length(prop)
 				this.PropertyList(i) = io.serialization.Property(this, ...
-					prop(i).Name, ClassName=className(i), Enabled=~enabled(i), Optional=optional(i));
+					prop(i).Name, ClassName=className(i), Enabled=enabled(i), Optional=optional(i));
 			end
 
 			this.Customized = any(strcmp(listAccessibleMethods(this, true), 'customizeSerialization'));
@@ -55,15 +55,25 @@ classdef Class < handle
 	methods
 		function prop = Property (this, name)
 			arguments
-				this(1,1)	io.serialization.Class
+				this(1,:)	io.serialization.Class
 				name(1,:)	string
 			end
 
-			[ex,idx] = ismember(name, string([this.PropertyList.PropertyName]));
-			if ~all(ex)
-				error('io:serialization:nosuchproperty', 'Property "%s" does not exist in class "%s".', name(find(~ex,1)), this.Name);
+			stillMissing = true(size(name));
+			found = false(size(name));
+			prop = cell(size(name));
+			for i=1:length(this)
+				found(:) = false;
+				[ex, idx] = ismember(name(stillMissing), string([this(i).PropertyList.PropertyName]));
+				found(stillMissing) = ex;
+				stillMissing(stillMissing) = ~ex;
+				prop(found) = num2cell(this(i).PropertyList(idx));
+				if ~any(stillMissing), break; end
 			end
-			prop = this.PropertyList(idx);
+			if any(stillMissing)
+				error('io:serialization:nosuchproperty', 'Property "%s" does not exist in class "%s".', name(find(stillMissing,1)), this.Name);
+			end
+			prop = [prop{:}];
 		end
 	end
 

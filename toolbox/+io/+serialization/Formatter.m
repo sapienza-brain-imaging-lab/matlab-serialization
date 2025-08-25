@@ -9,7 +9,7 @@ classdef Formatter < handle & matlab.mixin.Heterogeneous
 		function value = serialize (this, node, options, fileName)
 			arguments
 				this(1,1)		io.serialization.Formatter
-				node(1,:)		treenode
+				node(1,:)		io.serialization.EncodedNode
 				options(1,1)	io.serialization.EncodingOptions
 				fileName(1,1)	string = string(missing)
 			end
@@ -39,7 +39,7 @@ classdef Formatter < handle & matlab.mixin.Heterogeneous
 			end
 
 			arguments (Output)
-				node(1,:)	treenode
+				node(1,:)		io.serialization.EncodedNode
 			end
 
 			node = deserializeNodes(this, value, options);

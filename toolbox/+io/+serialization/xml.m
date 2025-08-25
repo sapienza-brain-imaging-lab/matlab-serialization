@@ -19,7 +19,7 @@ classdef xml < io.serialization.Formatter
 
 			function compile (tree, level)
 				children = tree.children;
-				roles = string([children.role]);
+				roles = string([children.serializationMode]);
 				attributes = roles ~= "node";
 				subnodes = children(roles == "node");
 				if isempty(subnodes)
@@ -29,7 +29,7 @@ classdef xml < io.serialization.Formatter
 						textChild = children(textChild);
 					end
 				else
-					textChild = treenode.empty;
+					textChild = io.serialization.EncodedNode.empty;
 				end
 				attributes = children(attributes);
 				attributes = attributes([attributes.valid]);
@@ -65,7 +65,7 @@ classdef xml < io.serialization.Formatter
 			xmlString = char(xmlString);
 
 			%- Initialize nodes
-			node			= treenode.empty;
+			node			= io.serialization.EncodedNode.empty;
 
 			%- Remove prolog and white space characters from the XML string
 			%xmlString		= normalize(xmlString);
@@ -153,7 +153,7 @@ classdef xml < io.serialization.Formatter
 						valueNode.type = type;
 					end
 					valueNode.value = value;
-					valueNode.role = "value";
+					valueNode.serializationMode = "value";
 				end
 			end
 
@@ -177,11 +177,11 @@ classdef xml < io.serialization.Formatter
 					attribs = startTag(nextSpace+1:end);
 				end
 				if isempty(node)
-					node = treenode(name);
+					node = io.serialization.EncodedNode(name);
 				else
 					node(end+1) = addChild(node(end), name);
 				end
-				node(end).role = "node";
+				node(end).serializationMode = "node";
 				if ~isempty(attribs)
 					parseAttributes(node(end), attribs);
 				end
@@ -283,7 +283,7 @@ function parseAttributes (node, str)
 		val = decodeEntity(str((id+1):(nextid-1)));
 		str = str((nextid+1):end);
 		attr = addChild(node, key, val);
-		attr.role = "attribute";
+		attr.serializationMode = "attribute";
 	end
 end
 

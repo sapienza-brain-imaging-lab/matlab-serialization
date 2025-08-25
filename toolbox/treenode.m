@@ -1,10 +1,13 @@
 classdef treenode < handle & mixin.comparable
-	properties (GetAccess = public, SetAccess = immutable)
+	properties (Access = public)
 		name(1,1)		string
 	end
 
+	properties (Access = public, Dependent, AbortSet)
+		parent			treenode {mustBeScalarOrEmpty}
+	end
+
 	properties (GetAccess = public, SetAccess = private)
-		parent			treenode
 		children(:,1)	treenode
 	end
 
@@ -34,18 +37,52 @@ classdef treenode < handle & mixin.comparable
 		prRole			= "attribute"
 		prValue			= []
 		prValid			= false
+		prParent		= treenode.empty
+	end
+
+	methods (Static)
+		function this = create (siz)
+			arguments (Repeating)
+				siz(1,:)	double {mustBeInteger, mustBeNonnegative}
+			end
+
+			siz = [siz{:}];
+			this = treenode.empty;
+			n = prod(siz);
+			for i=1:n
+				this(i) = treenode;
+			end
+			this = reshape(this, siz);
+		end
 	end
 
 	methods
 		function this = treenode (name, value)
 			arguments
-				name(1,1)	string {mustBeNonzeroLengthText}
+				name(1,1)	string {mustBeNonzeroLengthText} = "node"
 				value		= []
 			end
 
 			this.name = name;
 			if nargin > 1
 				this.value = value;
+			end
+		end
+
+		function parent = get.parent (this)
+			parent = this.prParent;
+		end
+
+		function set.parent (this, parent)
+			if ~isempty(this.prParent) && isvalid(this.prParent)
+				this.prParent.children(this.prParent.children == this) = [];
+			end
+			if ~isempty(parent) && ~isvalid(parent)
+				parent(:) = [];
+			end
+			this.prParent = parent;
+			if ~isempty(parent)
+				parent.children(end+1) = this;
 			end
 		end
 
@@ -127,8 +164,12 @@ classdef treenode < handle & mixin.comparable
 						end
 					end
 					this.prValid		= true;
+				elseif isa(value, 'function_handle')
+					this.prValue = func2str(value);
+					this.type = "string";
+					this.valid = true;
 				elseif any(ismissing(value))
-					this.prValue	= missing;
+					this.prValue		= missing;
 					this.prValid		= false;
 				else
 					[val, this.prValid] = any2string(value);
@@ -222,11 +263,11 @@ classdef treenode < handle & mixin.comparable
 		function delete (this)
 			for i=1:length(this.children)
 				if isvalid(this.children(i))
-					this.children(i).parent(:) = [];
+					this.children(i).prParent = treenode.empty;
 				end
 			end
-			if ~isempty(this.parent) && isvalid(this.parent)
-				this.parent.children(this.parent.children == this) = [];
+			if ~isempty(this.prParent) && isvalid(this.prParent)
+				this.prParent.children(this.prParent.children == this) = [];
 			end
 		end
 
@@ -239,12 +280,17 @@ classdef treenode < handle & mixin.comparable
 		end
 
 		function child = addChild (this, name, value)
+			arguments
+				this(1,1)	treenode
+				name(1,1)	string {mustBeNonzeroLengthText}
+				value		= []
+			end
+
 			child = treenode(name);
 			if nargin > 2
 				child.value = value;
 			end
 			child.parent = this;
-			this.children(end+1) = child;
 		end
 
 		function removeChild (this, child)
@@ -255,9 +301,8 @@ classdef treenode < handle & mixin.comparable
 
 			child = child(cellfun(@(x)isequal(x,this), {child.parent}));
 			for i=1:length(child)
-				child(i).parent(:) = [];
+				child(i).parent = treenode.empty;
 			end
-			this.children(ismember(this.children, child)) = [];
 		end
 
 		function val = childText (this, varargin)
@@ -336,19 +381,19 @@ classdef treenode < handle & mixin.comparable
 					switch meta(i)
 						case 0		% none => exactly one matching node
 							if ~isscalar(child{j})
-								error('Expected exactly one "%s" node within "%s", but found %d.', ...
+								error('treenode:childnotfound', 'Expected exactly one "%s" node within "%s", but found %d.', ...
 									name(i), node(j).name, length(child{j}));
 							end
 						case 1		% ? => zero or one matching nodes
 							if length(child{j}) > 1
-								error('Expected zero or one "%s" node within "%s", but found %d.', ...
+								error('treenode:childnotfound', 'Expected zero or one "%s" node within "%s", but found %d.', ...
 									name(i), node(j).name, length(child{j}));
 							end
 						case 2		% * => zero, one, or multiple matching nodes
 							% Nothing to check
 						case 3		% + => one or multiple matching nodes
 							if isempty(child{j})
-								error('Expected at least one "%s" node within "%s", but found none.', ...
+								error('treenode:childnotfound', 'Expected at least one "%s" node within "%s", but found none.', ...
 									name(i), node(j).name);
 							end
 					end
@@ -386,7 +431,7 @@ classdef treenode < handle & mixin.comparable
 
 		function T = table (this)
 			T = table([this.name]', categorical([this.type])', categorical([this.mode])', categorical([this.role])', [this.prValid]', {this.value}', ...
-				VariableNames = ["Name","Type","Mode","Role","Valid","Value"]);
+				VariableNames = ["Name","type","Mode","Role","valid","value"]);
 		end
 
 		function disp (this)
@@ -431,88 +476,6 @@ classdef treenode < handle & mixin.comparable
 				obj = [obj(1:row); child; obj(row+1:end)];
 				id = [id(1:row); childId; id(row+1:end)];
 				row = row + length(child) + 1;
-			end
-		end
-	end
-
-	methods (Access = public, Static)
-		function node = create (name, value, arg)
-			arguments
-				name(1,1)			string {mustBeNonzeroLengthText}
-				value
-				arg.attributes(1,1)	string = missing
-				arg.value(1,1)		string = missing
-			end
-
-			if strlength(arg.attributes) > 0
-				defaultRole = "node";
-			else
-				defaultRole = "attribute";
-			end
-			node = makeNode([], name, value);
-
-			function node = makeNode (parent, name, val)
-				if isprimitive(val)
-					node = createNode(parent, name);
-					node.value = val;
-				elseif iscell(val)
-					node = treenode.empty;
-					for j=1:numel(val)
-						if ~isstruct(val{j}) && ~isscalar(val{j})
-							error('Cannot encode this value: it contains unsupported types.');
-						end
-						node(j) = struct2node(parent, name, val{j});
-					end
-				elseif isstruct(val)
-					node = treenode.empty;
-					for j=1:numel(val)
-						node(j) = struct2node(parent, name, val(j));
-					end
-				else
-					error('Cannot encode this value: it contains unsupported types.');
-				end
-			end
-
-			function node = struct2node (parent, name, S)
-				node = createNode(parent, name);
-				fn = string(fieldnames(S));
-
-				if any(fn == arg.value) && isprimitive(S.(arg.value))
-					child = addChild(node, arg.value, S.(arg.value));
-					child.role = "value";
-					fn(fn == arg.value) = [];
-				end
-
-				if any(fn == arg.attributes)
-					attr = S.(arg.attributes);
-					if ~isstruct(attr) || ~isscalar(attr)
-						error('Attributes should be passed as a scalar struct.');
-					end
-					afn = fieldnames(attr);
-					for i=1:length(afn)
-						aval = attr.(afn{i});
-						if isprimitive(aval)
-							child = addChild(node, afn{i}, aval);
-							child.role = "attribute";
-						else
-							error('Cannot encode this value: it contains unsupported types.');
-						end
-					end
-					fn(fn == arg.attributes) = [];
-				end
-
-				for i=1:length(fn)
-					child = makeNode(node, fn(i), S.(fn(i)));
-					[child.role] = deal(defaultRole);
-				end
-			end
-
-			function node = createNode (parent, name)
-				if isempty(parent)
-					node = treenode(name);
-				else
-					node = addChild(parent, name);
-				end
 			end
 		end
 	end
@@ -567,8 +530,4 @@ end
 
 function flag = isstringish (val)
 	flag = isenum(val) || ischar(val) || iscellstr(val) || isstring(val);
-end
-
-function flag = isprimitive (val)
-	flag = islogical(val) || isnumerish(val) || isstringish(val);
 end

@@ -13,7 +13,7 @@ classdef Dictionary < handle
 		end
 	end
 
-	methods (Static, Access = ?io.serializer)
+	methods (Static, Access = {?io.serializer, ?io.serialization.ObjectEncoder})
 		function reset
 			this = io.serialization.Dictionary.instance;
 			this.classDictionary = configureDictionary("string", "io.serialization.Class");

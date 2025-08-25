@@ -18,7 +18,7 @@ classdef (Sealed) Decoder < io.serializer
 		function value = decode (this, node, className)
 			arguments
 				this(1,1)		io.serialization.Decoder
-				node(1,:)		treenode
+				node(1,:)		io.serialization.EncodedNode
 				className		string {mustBeNonzeroLengthText, mustBeScalarOrEmpty} = string.empty
 			end
 
