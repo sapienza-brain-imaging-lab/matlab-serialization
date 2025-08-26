@@ -8,6 +8,7 @@ classdef EncodingOptions
 		AttributeField(1,1)		string = missing
 		ValueField(1,1)			string = missing
 		PrettyPrint(1,1)		logical = true
+		EnableDictionaries(1,1)	logical = true
 	end
 
 	methods

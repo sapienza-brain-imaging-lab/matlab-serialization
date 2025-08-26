@@ -3,7 +3,6 @@ classdef json < io.serialization.Formatter
 		function this = json
 			this.Format = "json";
 			this.SupportDictionaries = true;
-			this.SupportArrayRoot = true;
 		end
 	end
 
@@ -15,7 +14,9 @@ classdef json < io.serialization.Formatter
 		end
 
 		function node = deserializeNodes (this, str, ~)
-			encoder = io.serialization.Encoder(this, io.serialization.EncodingOptions);
+			options = io.serialization.EncodingOptions;
+			options.Format = "json";
+			encoder = io.serialization.Encoder(options);
 			node = encode(encoder, jsondecode(str));
 		end
 	end

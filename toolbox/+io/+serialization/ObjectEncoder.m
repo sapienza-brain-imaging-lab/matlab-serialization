@@ -10,14 +10,16 @@ classdef (Sealed) ObjectEncoder
 
 	properties (GetAccess = private, SetAccess = immutable, Transient)
 		objArray
+		valueOptions	io.serialization.ValueEncodingOptions
 		encoder			io.serialization.Encoder
 		classInfo		io.serialization.Class
 		classTree		io.serialization.Class
 	end
 
 	methods (Access = ?io.serialization.Encoder)
-		function this = ObjectEncoder (encoder, objArray)
+		function this = ObjectEncoder (encoder, objArray, options)
 			this.objArray = objArray;
+			this.valueOptions = options;
 			this.encoder = encoder;
 			[this.classInfo, this.classTree] = io.serialization.Dictionary.getClass(class(objArray));
 		end
@@ -26,7 +28,7 @@ classdef (Sealed) ObjectEncoder
 			if ~(strlength(name) > 0)
 				name = this.classInfo.RootName;
 			end
-			node = createNodes(this.encoder, parent, name, size(this.objArray));
+			node = createNodes(this.encoder, parent, name, this.valueOptions, size(this.objArray));
 			for i=1:numel(this.objArray)
 				this.Node = node(i);
 				this.Object = this.objArray(i);
@@ -40,7 +42,7 @@ classdef (Sealed) ObjectEncoder
 				node = this.classInfo.AfterEncoding(this.objArray, node, this);
 			end
 
-			if this.encoder.Formatter.SupportDictionaries && length(node) > 1 && strlength(this.classInfo.DictionaryKey) > 0
+			if this.encoder.Options.EnableDictionaries && length(node) > 1 && strlength(this.classInfo.DictionaryKey) > 0
 				node = array2dict(this, parent, node, this.classInfo.DictionaryKey);
 			end
 		end
@@ -63,14 +65,20 @@ classdef (Sealed) ObjectEncoder
 			node = encodeClassProperty(this, prop);
 		end
 
-		function node = add (this, name, value)
+		function node = add (this, name, value, options, args)
 			arguments (Input)
 				this(1,1)	io.serialization.ObjectEncoder
 				name(1,1)	string {mustBeNonzeroLengthText}
 				value
+				options(1,1)	io.serialization.ValueEncodingOptions = io.serialization.ValueEncodingOptions
+				args.?io.serialization.ValueEncodingOptions
 			end
 
-			node = encodeValue(this.encoder, this.Node, name, value);
+			fn = fieldnames(args);
+			for i=1:length(fn)
+				options.(fn{i}) = args.(fn{i});
+			end
+			node = encodeValue(this.encoder, this.Node, name, value, options);
 		end
 
 		function encodeScalarObject (this)
@@ -108,16 +116,7 @@ classdef (Sealed) ObjectEncoder
 			if ~isempty(property.Encoder)
 				value = feval(property.Encoder, this.Object, value, this);
 			end
-			if property.Optional && all(ismissing(value(:)))
-				node = io.serialization.EncodedNode.empty;
-			else
-				node = encodeValue(this.encoder, this.Node, property.SerializedName, value);
-				if ~isempty(node)
-					[node.serializationMode] = deal(property.SerializationMode);
-					[node.array] = deal(property.Array);
-					[node.arrayItemName] = deal(property.ArrayItemName);
-				end
-			end
+			node = encodeValue(this.encoder, this.Node, property.SerializedName, value, property);
 		end
 
 		function node = array2dict(~, parent, node, dictionaryKey)

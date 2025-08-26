@@ -3,46 +3,47 @@ classdef (Sealed) Encoder < io.serializer
 		Options(1,1)		io.serialization.EncodingOptions
 	end
 
-	properties (GetAccess = ?io.serialization.ObjectEncoder, SetAccess = immutable)
-		Formatter
-	end
-
 	methods
-		function this = Encoder (formatter, options)
+		function this = Encoder (options)
 			arguments
-				formatter(1,1)	io.serialization.Formatter
 				options(1,1)	io.serialization.EncodingOptions
 			end
 
-			this.Formatter = formatter;
 			this.Options = options;
 		end
 
-		function node = encode (this, value)
+		function node = encode (this, value, options, args)
 			arguments (Input)
-				this(1,1)	io.serialization.Encoder
+				this(1,1)		io.serialization.Encoder
 				value
+				options(1,1)	io.serialization.ValueEncodingOptions = io.serialization.ValueEncodingOptions
+				args.?io.serialization.ValueEncodingOptions
 			end
 
 			arguments (Output)
 				node(1,:)	io.serialization.EncodedNode
 			end
 
+			fn = fieldnames(args);
+			for i=1:length(fn)
+				options.(fn{i}) = args.(fn{i});
+			end
+
 			if isa(value, 'io.serialization.EncodedNode')
 				node = value;
 			else
-				node = encodeValue(this, io.serialization.EncodedNode.empty, "", value);
-				if length(node) > 1 && ~this.Formatter.SupportArrayRoot
-					root = createNodes(this, io.serialization.EncodedNode.empty, "");
-					copy(node, root);
-					node = root;
-				end
+				node = encodeValue(this, io.serialization.EncodedNode.empty, "", value, options);
 			end
 		end
 	end
 
 	methods (Access = ?io.serialization.ObjectEncoder)
-		function node = encodeValue (this, parent, name, value)
+		function node = encodeValue (this, parent, name, value, options)
+			if options.Optional && all(ismissing(value(:)))
+				node = io.serialization.EncodedNode.empty;
+				return
+			end
+
 			if strlength(this.Options.MissingString) > 0 && isstringish(value)
 				value = string(value);
 				value(~(strlength(value) > 0)) = this.Options.MissingString;
@@ -52,26 +53,27 @@ classdef (Sealed) Encoder < io.serializer
 			end
 
 			if isprimitive(value)
-				node = createNodes(this, parent, name);
+				node = createNodes(this, parent, name, options);
 				node.value = value;
 			elseif iscell(value)
-				node = io.serialization.EncodedNode.create(size(value));
+				node(numel(value)) = io.serialization.EncodedNode;
 				for i=1:numel(value)
-					node(i) = encodeValue(this, parent, name, value{i});
+					node(i) = encodeValue(this, parent, name, value{i}, options);
 				end
 			elseif isstruct(value)
-				node = encodeStructure(this, parent, name, value);
+				node = encodeStructure(this, parent, name, value, options);
 			elseif isobject(value)
-				objectEncoder = io.serialization.ObjectEncoder(this, value);
+				objectEncoder = io.serialization.ObjectEncoder(this, value, options);
 				node = encode(objectEncoder, parent, name);
 			else
 				warning('io:encoder:cannotserialize', 'Cannot serialize object of type "%s".', class(value));
 			end
 		end
 
-		function node = createNodes (this, parent, name, siz)
-			if nargin < 4, siz = [1 1]; end
-			node = io.serialization.EncodedNode.create(siz);
+		function node = createNodes (this, parent, name, options, siz)
+			if nargin < 4, options = io.serialization.ValueEncodingOptions; end
+			if nargin < 5, siz = 1; end
+			node(prod(siz)) = io.serialization.EncodedNode;
 			if ~isempty(node)
 				if ~(strlength(name) > 0)
 					name = this.Options.RootName;
@@ -80,12 +82,15 @@ classdef (Sealed) Encoder < io.serializer
 				if ~isempty(parent)
 					[node.parent] = deal(parent);
 				end
+				[node.serializationMode] = deal(options.SerializationMode);
+				[node.array] = deal(options.Array);
+				[node.arrayItemName] = deal(options.ArrayItemName);
 			end
 		end
 	end
 
 	methods (Access = private)
-		function node = encodeStructure (this, parent, name, value)
+		function node = encodeStructure (this, parent, name, value, options)
 			fn = string(fieldnames(value));
 			valueField = this.Options.ValueField;
 			if any(fn == valueField)
@@ -100,7 +105,7 @@ classdef (Sealed) Encoder < io.serializer
 				attributeField = [];
 			end
 
-			node = createNodes(this, parent, name, size(value));
+			node = createNodes(this, parent, name, options, size(value));
 			for i=1:numel(value)
 				if ~isempty(valueField)
 					val = value(i).(valueField);
@@ -130,7 +135,7 @@ classdef (Sealed) Encoder < io.serializer
 				end
 
 				for j=1:length(fn)
-					child = encodeValue(this, node(i), fn(j), value(i).(fn(j)));
+					child = encodeValue(this, node(i), fn(j), value(i).(fn(j)), io.serialization.ValueEncodingOptions);
 					if strlength(this.Options.AttributeField) > 0
 						[child.serializationMode] = deal("node");
 					else

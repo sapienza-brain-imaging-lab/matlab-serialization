@@ -2,7 +2,6 @@ classdef Formatter < handle & matlab.mixin.Heterogeneous
 	properties (GetAccess = public, SetAccess = protected)
 		Format(1,1)					string
 		SupportDictionaries(1,1)	logical = false
-		SupportArrayRoot(1,1)		logical = false
 	end
 
 	methods (Access = public, Sealed)

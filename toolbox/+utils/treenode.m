@@ -15,10 +15,11 @@ classdef treenode < handle & mixin.comparable
 		prParent		= utils.treenode.empty
 	end
 
-	methods (Static)
-		function this = create (className, siz)
+	methods
+		function this = treenode (name, parent, siz)
 			arguments
-				className(1,1)	string
+				name(1,1)	string {mustBeNonzeroLengthText} = "node"
+				parent		utils.treenode {mustBeScalarOrEmpty} = utils.treenode.empty
 			end
 
 			arguments (Repeating)
@@ -26,31 +27,29 @@ classdef treenode < handle & mixin.comparable
 			end
 
 			siz = [siz{:}];
-			this = feval(className + ".empty");
+			if isempty(siz)
+				siz = [1, 1];
+			elseif isscalar(siz)
+				siz = [siz, 1];
+			end
 			n = prod(siz);
-			for i=1:n
-				this(i) = feval(className);
+			if n == 0
+				this(:) = [];
+			else
+				className = class(this);
+				if n > 1
+					this(n) = feval(className);
+				end
+				[this.name] = deal(name);
+				[this.children] = deal(feval(className + ".empty"));
+				if isempty(parent)
+					[this.parent] = deal(feval(className + ".empty"));
+				else
+					assert(strcmp(class(parent), className), "Parent must be a scalar '%s' object.", className);
+					[this.parent] = deal(parent);
+				end
 			end
 			this = reshape(this, siz);
-		end
-	end
-
-	methods
-		function this = treenode (name, parent)
-			arguments
-				name(1,1)	string {mustBeNonzeroLengthText} = "node"
-				parent		utils.treenode {mustBeScalarOrEmpty} = utils.treenode.empty
-			end
-
-			this.name = name;
-			className = class(this);
-			this.children = feval(className + ".empty");
-			if isempty(parent)
-				this.parent = feval(className + ".empty");
-			else
-				assert(strcmp(class(parent), className), "Parent must be a scalar '%s' object.", className);
-				this.parent = parent;
-			end
 		end
 
 		function parent = get.parent (this)

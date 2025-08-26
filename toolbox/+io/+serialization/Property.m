@@ -1,18 +1,14 @@
-classdef Property < handle
+classdef Property < handle & io.serialization.ValueEncodingOptions
 	properties (GetAccess = public, SetAccess = immutable)
 		DefiningClass				io.serialization.Class
 		PropertyName(1,1)			string
 		SerializedClass(1,1)		string = string(missing)
 	end
 
-	properties (GetAccess = public, SetAccess = ?io.serializable)
+	properties (Access = public)
 		Enabled(1,1)				logical = true
 		SerializedName(1,1)			string {mustBeValidVariableName} = "prop"
-		ArrayItemName(1,1)			string {mustBeValidVariableName} = "Item"
-		SerializationMode(1,1)		string {mustBeMember(SerializationMode, ["node","attribute","value"])} = "node"
 		Numeric(1,1)				logical = false
-		Optional(1,1)				logical = false
-		Array(1,1)					logical = false
 		Encoder						{mustBeFunction} = []
 		Decoder						{mustBeFunction} = []
 	end

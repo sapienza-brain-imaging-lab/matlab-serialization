@@ -3,12 +3,17 @@ classdef xml < io.serialization.Formatter
 		function this = xml
 			this.Format = "xml";
 			this.SupportDictionaries = false;
-			this.SupportArrayRoot = false;
 		end
 	end
 
 	methods (Access = protected)
 		function str = serializeNodes (~, node, options)
+			if length(node) > 1
+				root = io.serialization.EncodedNode(options.RootName);
+				copy(node, root);
+				node = root;
+			end
+
 			if options.PrettyPrint > 0
 				cr = string(newline);
 			else
@@ -60,7 +65,7 @@ classdef xml < io.serialization.Formatter
 				end
 			end
 		end
-		
+
 		function node = deserializeNodes (~, xmlString, ~)
 			xmlString = char(xmlString);
 

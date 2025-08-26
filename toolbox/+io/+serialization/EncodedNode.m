@@ -30,27 +30,21 @@ classdef EncodedNode < utils.treenode
 		prValue			= []
 	end
 
-	methods (Static)
-		function this = create (siz)
-			arguments (Repeating)
-				siz(1,:)	double {mustBeInteger, mustBeNonnegative}
-			end
-
-			this = utils.treenode.create("io.serialization.EncodedNode", siz{:});
-		end
-	end
-
 	methods
-		function this = EncodedNode (name, parent, value)
+		function this = EncodedNode (name, parent, value, siz)
 			arguments
 				name(1,1)	string {mustBeNonzeroLengthText} = "node"
 				parent		io.serialization.EncodedNode {mustBeScalarOrEmpty} = io.serialization.EncodedNode.empty
 				value		= []
 			end
 
-			this = this@utils.treenode(name, parent);
-			if nargin > 2
-				this.value = value;
+			arguments (Repeating)
+				siz(1,:)		double {mustBeInteger, mustBeNonnegative}
+			end
+
+			this = this@utils.treenode(name, parent, siz{:});
+			if nargin > 2 && ~isempty(this)
+				[this.value] = deal(value);
 			end
 		end
 

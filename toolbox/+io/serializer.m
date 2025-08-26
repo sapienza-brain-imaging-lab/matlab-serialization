@@ -28,8 +28,11 @@ classdef (Abstract, AllowedSubclasses={?io.serialization.Encoder, ?io.serializat
 			end
 
 			formatter = io.serialization.Dictionary.getFormatter(options.Format);
+			if ~formatter.SupportDictionaries
+				options.EnableDictionaries = false;
+			end
 
-			encoder = io.serialization.Encoder(formatter, options);
+			encoder = io.serialization.Encoder(options);
 			node = encode(encoder, value);
 
 			serialized = serialize(formatter, node, options, fileName);
