@@ -1,4 +1,4 @@
-classdef xml < io.serialization.Formatter
+classdef xml < io.serializer
 	methods (Access = public)
 		function this = xml
 			this.Format = "xml";
@@ -9,7 +9,7 @@ classdef xml < io.serialization.Formatter
 	methods (Access = protected)
 		function str = serializeNodes (~, node, options)
 			if length(node) > 1
-				root = io.serialization.EncodedNode(options.RootName);
+				root = io.serialization.Node(options.RootName);
 				copy(node, root);
 				node = root;
 			end
@@ -34,7 +34,7 @@ classdef xml < io.serialization.Formatter
 						textChild = children(textChild);
 					end
 				else
-					textChild = io.serialization.EncodedNode.empty;
+					textChild = io.serialization.Node.empty;
 				end
 				attributes = children(attributes);
 				attributes = attributes([attributes.valid]);
@@ -70,7 +70,7 @@ classdef xml < io.serialization.Formatter
 			xmlString = char(xmlString);
 
 			%- Initialize nodes
-			node			= io.serialization.EncodedNode.empty;
+			node			= io.serialization.Node.empty;
 
 			%- Remove prolog and white space characters from the XML string
 			%xmlString		= normalize(xmlString);
@@ -182,7 +182,7 @@ classdef xml < io.serialization.Formatter
 					attribs = startTag(nextSpace+1:end);
 				end
 				if isempty(node)
-					node = io.serialization.EncodedNode(name);
+					node = io.serialization.Node(name);
 				else
 					node(end+1) = addChild(node(end), name);
 				end

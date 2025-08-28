@@ -1,10 +1,12 @@
-function value = jsondecode (str, className, options)
+function value = jsondecode (str, className, eoptions, soptions)
 	arguments
 		str(1,1)			string
 		className			string {mustBeNonzeroLengthText, mustBeScalarOrEmpty} = string.empty
-		options.?io.serialization.DecodingOptions
+		eoptions.?io.serialization.DecodingOptions
+		soptions.Encoding(1,1)	string = "UTF-8"
 	end
 
-	options = namedargs2cell(options);
-	value = io.serializer.decode(str, className, 'Format', 'json', options{:});
+	eoptions = namedargs2cell(eoptions);
+	soptions = namedargs2cell(soptions);
+	value = io.deserialize(str, className, 'Format', 'json', eoptions{:}, soptions{:});
 end

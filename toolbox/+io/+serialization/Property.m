@@ -13,55 +13,38 @@ classdef Property < handle & io.serialization.ValueEncodingOptions
 		Decoder						{mustBeFunction} = []
 	end
 
-	methods (Static, Access = ?io.serialization.Class)
-		function this = standard (serClass, prop)
-			if isempty(prop)
-				this = io.serialization.Property.empty;
-			else
-				for i=1:length(prop)
-					if isempty(prop(i).Validation) || isempty(prop(i).Validation.Class)
-						className = string(missing);
-					else
-						className = prop(i).Validation.Class.Name;
-					end
-					this(i) = io.serialization.Property(serClass, ...
-						prop(i).Name, ClassName=className, Enabled=~prop(i).Dependent); %#ok<AGROW>
-				end
-			end
-		end
-	end
-
 	methods (Access = ?io.serialization.Class)
-		function this = Property (DefiningClass, PropertyName, arg)
+		function this = Property (definingClass, propertyName, arg)
 			arguments
-				DefiningClass					io.serialization.Class
-				PropertyName(1,1)				string
-				arg.Enabled(1,1)				logical = true
-				arg.SerializedName(1,1)			string {mustBeValidVariableName} = PropertyName
-				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])} = "node"
-				arg.Optional(1,1)				logical = false
+				definingClass					io.serialization.Class
+				propertyName(1,1)				string
 				arg.ClassName(1,1)				string = string(missing)
+				arg.Enabled(1,1)				logical = true
+				arg.Optional(1,1)				logical = false
+				arg.SerializedName(1,1)			string {mustBeValidVariableName} = propertyName
+				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])} = "node"
 				arg.Encoder						{mustBeFunction} = []
 				arg.Decoder						{mustBeFunction} = []
+				arg.Array(1,1)					logical = false
+				arg.ArrayItemName(1,1)			string {mustBeValidVariableName} = "Item"
 			end
 
-			this.DefiningClass = DefiningClass;
-			this.PropertyName = PropertyName;
+			this.DefiningClass = definingClass;
+			this.PropertyName = propertyName;
 			this.Enabled = arg.Enabled;
+			this.Optional = arg.Optional;
 			this.SerializedName = arg.SerializedName;
 			this.SerializationMode = arg.SerializationMode;
-			this.Optional = arg.Optional;
 			this.Encoder = arg.Encoder;
 			this.Decoder = arg.Decoder;
+			this.Array = arg.Array;
+			this.ArrayItemName = arg.ArrayItemName;
 
 			if ~ismissing(arg.ClassName)
 				if any(arg.ClassName == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
 					this.Numeric = true;
-				else
-					metaClass = matlab.metadata.Class.fromName(arg.ClassName);
-					if isSerializable(metaClass)
-						this.SerializedClass = arg.ClassName;
-					end
+				elseif ~any(arg.ClassName == ["logical","char","string","cell","function_handle"])
+					this.SerializedClass = arg.ClassName;
 				end
 			end
 		end
@@ -85,9 +68,9 @@ classdef Property < handle & io.serialization.ValueEncodingOptions
 			end
 		end
 
-		function remove (this)
-			for i=1:numel(this)
-				rmProperty(this(i).DefiningClass, this(i));
+		function delete (this)
+			if isvalid(this.DefiningClass)
+				rmProperty(this.DefiningClass, this);
 			end
 		end
 	end

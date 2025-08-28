@@ -13,8 +13,8 @@ function [varargout] = writestruct (value, fileName, arg, options)
 	end
 	options = namedargs2cell(options);
 	if nout > 0
-		[varargout{1:nout}] = io.serializer.encode(value, fileName, 'Format', arg.FileType, options{:});
+		[varargout{1:nout}] = io.serialize(value, fileName, 'Format', arg.FileType, options{:});
 	else
-		io.serializer.encode(value, fileName, 'Format', arg.FileType, options{:});
+		io.serialize(value, fileName, 'Format', arg.FileType, options{:});
 	end
 end

@@ -250,7 +250,7 @@ classdef treenode < handle & mixin.comparable
 	methods (Access = private)
 		function [obj, id] = recursiveTree (this, parentId)
 			obj = this;
-			id = string(1:length(this));
+			id = string(1:length(this))';
 			if nargin > 1
 				id = parentId + "." + id;
 			end

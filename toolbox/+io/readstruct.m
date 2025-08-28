@@ -7,5 +7,5 @@ function [varargout] = readstruct (value, className, arg, options)
 	end
 
 	options = namedargs2cell(options);
-	[varargout{1:nargout}] = io.serializer.decode(value, className, 'Format', arg.FileType, options{:});
+	[varargout{1:nargout}] = io.deserialize(value, className, 'Format', arg.FileType, options{:});
 end

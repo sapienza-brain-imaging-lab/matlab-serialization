@@ -1,13 +1,13 @@
 classdef Class < handle
-	properties (GetAccess = public, SetAccess = immutable)
+	properties (GetAccess = public, SetAccess = immutable, Transient)
 		Name(1,1)			string
 	end
 
-	properties (GetAccess = public, SetAccess = private)
+	properties (GetAccess = public, SetAccess = private, Transient)
 		PropertyList(:,1)	io.serialization.Property
 	end
 
-	properties (GetAccess = public, SetAccess = ?io.serializable)
+	properties (GetAccess = public, SetAccess = public, Transient)
 		Constructor			{mustBeFunction} = []
 		BeforeEncoding		{mustBeFunction} = []
 		AfterEncoding		{mustBeFunction} = []
@@ -17,16 +17,36 @@ classdef Class < handle
 		RootName(1,1)		string = missing
 	end
 
-	properties (GetAccess = public, SetAccess = immutable)
+	properties (GetAccess = public, SetAccess = immutable, Transient)
 		ClassTree(:,1)		string
 		Customized(1,1)		logical = false
 	end
 
-	properties (GetAccess = private, SetAccess = immutable)
+	properties (GetAccess = private, SetAccess = immutable, Transient)
 		metaClass			matlab.metadata.Class
 	end
 
-	methods (Access = public) %?io.serialization.Dictionary)
+	methods (Static, Access = public)
+		function reset
+			classDictionary();
+		end
+	end
+
+	methods (Static, Access = {?io.serialization.ObjectEncoder, ?io.serialization.ObjectDecoder})
+		function [classInfo, classTree] = get (className)
+			arguments
+				className(1,:)	string
+			end
+
+			classInfo = classDictionary(className);
+			classTree = io.serialization.Class.empty;
+			for i=1:length(classInfo.ClassTree)
+				classTree(i) = classDictionary(classInfo.ClassTree(i));
+			end
+		end
+	end
+
+	methods (Access = private)
 		function this = Class (className)
 			arguments
 				className(1,1)	string
@@ -39,20 +59,37 @@ classdef Class < handle
 			this.Name = this.metaClass.Name;
 			this.ClassTree = getClassTree(this.metaClass);
 
-			prop = listAccessibleProperties(this);
-			className = getPropertyClass(this, prop);
-			enabled = getEnabledProperties(this, prop);
-			optional = getOptionalProperties(this, prop);
-			for i=1:length(prop)
-				this.PropertyList(i) = io.serialization.Property(this, ...
-					prop(i).Name, ClassName=className(i), Enabled=enabled(i), Optional=optional(i));
+			cprops = listConstantProps(this.metaClass);
+			listProperties(this, cprops);
+			customization = getCustomization(cprops);
+			this.Customized = ~isempty(customization);
+			if this.Customized
+				customization(this);
+			end
+		end
+
+		function listProperties (this, cprops)
+			props = listInstanceProps(this.metaClass);
+			if isempty(props)
+				return;
 			end
 
-			this.Customized = any(strcmp(listAccessibleMethods(this, true), 'customizeSerialization'));
+			enabled = getEnabledProperties(props, cprops);
+			optional = getOptionalProperties(props, cprops);
+			className = getPropertyClass(props);
+
+			for i=1:length(props)
+				this.PropertyList(i) = io.serialization.Property(...
+					this, ...
+					props(i).Name, ...
+					ClassName=className(i), ...
+					Enabled=enabled(i), ...
+					Optional=optional(i));
+			end
 		end
 	end
 
-	methods
+	methods (Access = public)
 		function prop = Property (this, name)
 			arguments
 				this(1,:)	io.serialization.Class
@@ -75,9 +112,7 @@ classdef Class < handle
 			end
 			prop = [prop{:}];
 		end
-	end
 
-	methods (Access = ?io.serializable)
 		function addProperty (this, propertyName, arg)
 			arguments
 				this(1,1)						io.serialization.Class
@@ -126,115 +161,100 @@ classdef Class < handle
 			this.PropertyList(this.PropertyList == prop) = [];
 		end
 	end
+end
 
-	methods (Access = public) %private)
-		function prop = listAccessibleProperties (this)
-			prop = this.metaClass.PropertyList;
-			if ~isempty(prop)
-				prop = prop([prop.DefiningClass] == this.metaClass & [prop.Constant] == false);
-			end
-			prop = prop(checkAccess({prop.GetAccess}) & checkAccess({prop.SetAccess}));
-			prop([prop.Transient]) = [];
-		end
-
-		function meth = listAccessibleMethods (this, static)
-			meth = this.metaClass.MethodList;
-			if ~isempty(meth)
-				meth = meth([meth.DefiningClass] == this.metaClass & [meth.Static] == static);
-			end
-			meth = meth(checkAccess({meth.Access}));
-			meth = string({meth.Name});
-		end
-
-		function className = getPropertyClass (~, prop)
-			className = repmat(string(missing), size(prop));
-			for i=1:length(prop)
-				if ~isempty(prop(i).Validation) && ~isempty(prop(i).Validation.Class)
-					className(i) = string(prop(i).Validation.Class.Name);
-				end
-			end
-		end
-
-		function enabled = getEnabledProperties (this, prop)
-			[serializableProps, found] = getConstantProperty(this, "serializableProperties");
-			if found && (ischar(serializableProps) || iscellstr(serializableProps) || isstring(serializableProps))
-				enabled = ismember({prop.Name}, string(serializableProps));
-			else
-				[dependent, found] = getConstantProperty(this, "serializeDependentProperties");
-				if found && islogical(dependent) && isscalar(dependent) && dependent == true
-					enabled = true(size(prop));
-				else
-					enabled = ~[prop.Dependent];
-				end
-			end
-		end
-
-		function optional = getOptionalProperties (this, prop)
-			[optional, found] = getConstantProperty(this, "optionalProperties");
-			if found && (ischar(optional) || iscellstr(optional) || isstring(optional))
-				optional = ismember({prop.Name}, string(optional));
-			else
-				optional = false(size(prop));
-			end
-		end
-
-		function [val, found] = getConstantProperty (this, name)
-			arguments
-				this(1,1)	io.serialization.Class
-				name(1,1)	string
-			end
-
-			prop = this.metaClass.PropertyList;
-			if ~isempty(prop)
-				prop = prop([prop.DefiningClass] == this.metaClass & [prop.Constant] == true);
-			end
-			prop = prop(checkAccess({prop.GetAccess}));
-			prop = prop(strcmp({prop.Name}, name));
-			if isempty(prop)
-				found = false;
-				val = [];
-			else
-				found = true;
-				val = prop.DefaultValue;
-			end
+function s = classDictionary (className)
+	persistent dictionary
+	if isempty(dictionary) || nargin == 0
+		dictionary = configureDictionary("string", "io.serialization.Class");
+		s = [];
+	end
+	if nargin
+		if isKey(dictionary, className)
+			s = dictionary(className);
+		else
+			s = io.serialization.Class(className);
+			dictionary(className) = s;
 		end
 	end
 end
 
-function flag = isSerializable (metaClass)
-	flag = any(strcmp({metaClass.Name}, 'io.serializable'));
-	if ~flag
-		parent = cat(1, metaClass.SuperclassList);
-		if ~isempty(parent)
-			flag = isSerializable(parent);
-		end
+function props = listInstanceProps (metaClass)
+	props = metaClass.PropertyList;
+	if ~isempty(props)
+		props = props([props.DefiningClass] == metaClass & ~[props.Constant] & ~[props.Transient]);
 	end
+	encodable = checkAccess({props.GetAccess}, 'io.encoder');
+	decodable = checkAccess({props.SetAccess}, 'io.decoder');
+	props = props(encodable & decodable);
 end
 
-function flag = checkAccess (access)
+function flag = checkAccess (access, className)
 	flag = false(size(access));
 	hasAccessList = cellfun(@iscell, access);
 	flag(~hasAccessList) = strcmp(access(~hasAccessList), 'public');
 	flag(hasAccessList) = cellfun(@checkAccessList, access(hasAccessList));
-end
 
-function flag = checkAccessList (access)
-	access = cellfun(@(x)x.Name, access, 'UniformOutput', false);
-	flag = any(strcmp(access, 'io.serializer'));
-end
-
-function val = mustBeFunction (val)
-	if isempty(val)
-		val = [];
-	elseif ~isa(val, 'function_handle')
-		val = mustBeValidString(val);
-		val = str2func(val);
+	function flag = checkAccessList (access)
+		access = cellfun(@(x)x.Name, access, 'UniformOutput', false);
+		flag = any(strcmp(access, className));
 	end
 end
 
-function val = mustBeValidString (val)
-	arguments
-		val(1,1)	string {mustBeValidVariableName}
+function props = listConstantProps (metaClass)
+	props = metaClass.PropertyList;
+	if ~isempty(props)
+		props = props([props.DefiningClass] == metaClass & [props.Constant] == true);
+	end
+end
+
+function enabled = getEnabledProperties (props, cprops)
+	[serializableProps, found] = findConstantProperty(cprops, "serializableProperties");
+	if found && (ischar(serializableProps) || iscellstr(serializableProps) || isstring(serializableProps))
+		enabled = ismember({props.Name}, string(serializableProps));
+	else
+		[dependent, found] = findConstantProperty(cprops, "serializeDependentProperties");
+		if found && islogical(dependent) && isscalar(dependent) && dependent == false
+			enabled = ~[props.Dependent];
+		else
+			enabled = true(size(props));
+		end
+	end
+end
+
+function optional = getOptionalProperties (props, cprops)
+	[optional, found] = findConstantProperty(cprops, "optionalProperties");
+	if found && (ischar(optional) || iscellstr(optional) || isstring(optional))
+		optional = ismember({props.Name}, string(optional));
+	else
+		optional = false(size(props));
+	end
+end
+
+function customization = getCustomization (cprops)
+	[customization, found] = findConstantProperty(cprops, "customizeEncoding");
+	if found && ~isa(customization, 'function_handle')
+		customization = [];
+	end
+end
+
+function [val, found] = findConstantProperty (props, name)
+	props = props(strcmp({props.Name}, name));
+	if isempty(props)
+		found = false;
+		val = [];
+	else
+		found = true;
+		val = props.DefaultValue;
+	end
+end
+
+function className = getPropertyClass (props)
+	className = repmat(string(missing), size(props));
+	for i=1:length(props)
+		if ~isempty(props(i).Validation) && ~isempty(props(i).Validation.Class)
+			className(i) = string(props(i).Validation.Class.Name);
+		end
 	end
 end
 
@@ -278,5 +298,20 @@ function G = buildGraph (foundPaths)
 			idx(toBeAdded) = (1:sum(toBeAdded)) + n;
 		end
 		G = addedge(G, idx(2:end), idx(1:end-1));
+	end
+end
+
+function val = mustBeFunction (val)
+	if isempty(val)
+		val = [];
+	elseif ~isa(val, 'function_handle')
+		val = mustBeValidString(val);
+		val = str2func(val);
+	end
+end
+
+function val = mustBeValidString (val)
+	arguments
+		val(1,1)	string {mustBeValidVariableName}
 	end
 end

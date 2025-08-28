@@ -1,6 +1,6 @@
-classdef (Sealed) ObjectEncoder
+classdef (Sealed) ObjectEncoder < handle
 	properties (GetAccess = public, SetAccess = private, Transient)
-		Node			io.serialization.EncodedNode
+		Node			io.serialization.Node
 		Object
 	end
 
@@ -11,17 +11,17 @@ classdef (Sealed) ObjectEncoder
 	properties (GetAccess = private, SetAccess = immutable, Transient)
 		objArray
 		valueOptions	io.serialization.ValueEncodingOptions
-		encoder			io.serialization.Encoder
+		encoder			io.encoder
 		classInfo		io.serialization.Class
 		classTree		io.serialization.Class
 	end
 
-	methods (Access = ?io.serialization.Encoder)
+	methods (Access = ?io.encoder)
 		function this = ObjectEncoder (encoder, objArray, options)
 			this.objArray = objArray;
 			this.valueOptions = options;
 			this.encoder = encoder;
-			[this.classInfo, this.classTree] = io.serialization.Dictionary.getClass(class(objArray));
+			[this.classInfo, this.classTree] = io.serialization.Class.get(class(objArray));
 		end
 
 		function node = encode (this, parent, name)
@@ -111,7 +111,7 @@ classdef (Sealed) ObjectEncoder
 			if ismissing(property.PropertyName)
 				value = [];
 			else
-				value = this.Object.(property.PropertyName);
+				value = getProperty(this.encoder, this.Object, property);
 			end
 			if ~isempty(property.Encoder)
 				value = feval(property.Encoder, this.Object, value, this);

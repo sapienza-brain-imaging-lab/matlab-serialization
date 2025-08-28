@@ -1,27 +1,32 @@
-classdef (Sealed) Encoder < io.serializer
+classdef (Sealed) encoder < handle
 	properties (GetAccess = public, SetAccess = immutable)
 		Options(1,1)		io.serialization.EncodingOptions
 	end
 
 	methods
-		function this = Encoder (options)
+		function this = encoder (options, args)
 			arguments
-				options(1,1)	io.serialization.EncodingOptions
+				options(1,1)	io.serialization.EncodingOptions = io.serialization.EncodingOptions
+				args.?io.serialization.EncodingOptions
 			end
 
+			fn = fieldnames(args);
+			for i=1:length(fn)
+				options.(fn{i}) = args.(fn{i});
+			end
 			this.Options = options;
 		end
 
 		function node = encode (this, value, options, args)
 			arguments (Input)
-				this(1,1)		io.serialization.Encoder
+				this(1,1)		io.encoder
 				value
 				options(1,1)	io.serialization.ValueEncodingOptions = io.serialization.ValueEncodingOptions
 				args.?io.serialization.ValueEncodingOptions
 			end
 
 			arguments (Output)
-				node(1,:)	io.serialization.EncodedNode
+				node(1,:)	io.serialization.Node
 			end
 
 			fn = fieldnames(args);
@@ -29,10 +34,10 @@ classdef (Sealed) Encoder < io.serializer
 				options.(fn{i}) = args.(fn{i});
 			end
 
-			if isa(value, 'io.serialization.EncodedNode')
+			if isa(value, 'io.serialization.Node')
 				node = value;
 			else
-				node = encodeValue(this, io.serialization.EncodedNode.empty, "", value, options);
+				node = encodeValue(this, io.serialization.Node.empty, "", value, options);
 			end
 		end
 	end
@@ -40,7 +45,7 @@ classdef (Sealed) Encoder < io.serializer
 	methods (Access = ?io.serialization.ObjectEncoder)
 		function node = encodeValue (this, parent, name, value, options)
 			if options.Optional && all(ismissing(value(:)))
-				node = io.serialization.EncodedNode.empty;
+				node = io.serialization.Node.empty;
 				return
 			end
 
@@ -56,7 +61,7 @@ classdef (Sealed) Encoder < io.serializer
 				node = createNodes(this, parent, name, options);
 				node.value = value;
 			elseif iscell(value)
-				node(numel(value)) = io.serialization.EncodedNode;
+				node(numel(value)) = io.serialization.Node;
 				for i=1:numel(value)
 					node(i) = encodeValue(this, parent, name, value{i}, options);
 				end
@@ -70,10 +75,14 @@ classdef (Sealed) Encoder < io.serializer
 			end
 		end
 
+		function value = getProperty (~, object, property)
+			value = object.(property.PropertyName);
+		end
+
 		function node = createNodes (this, parent, name, options, siz)
 			if nargin < 4, options = io.serialization.ValueEncodingOptions; end
 			if nargin < 5, siz = 1; end
-			node(prod(siz)) = io.serialization.EncodedNode;
+			node(prod(siz)) = io.serialization.Node;
 			if ~isempty(node)
 				if ~(strlength(name) > 0)
 					name = this.Options.RootName;

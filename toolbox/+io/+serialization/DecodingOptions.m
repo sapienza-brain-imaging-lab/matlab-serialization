@@ -3,6 +3,7 @@ classdef DecodingOptions
 		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
 		Encoding(1,1)			string = "UTF-8"
 		MissingStrings(1,:)		string
+		EnableDictionaries(1,1)	logical = true
 	end
 
 	methods

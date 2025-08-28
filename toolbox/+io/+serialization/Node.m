@@ -1,4 +1,4 @@
-classdef EncodedNode < utils.treenode
+classdef Node < utils.treenode
 	properties (Access = public, Dependent)
 		type(1,1)		string {mustBeMember(type, ["numeric","logical","string"])}
 	end
@@ -31,10 +31,10 @@ classdef EncodedNode < utils.treenode
 	end
 
 	methods
-		function this = EncodedNode (name, parent, value, siz)
+		function this = Node (name, parent, value, siz)
 			arguments
 				name(1,1)	string {mustBeNonzeroLengthText} = "node"
-				parent		io.serialization.EncodedNode {mustBeScalarOrEmpty} = io.serialization.EncodedNode.empty
+				parent		io.serialization.Node {mustBeScalarOrEmpty} = io.serialization.Node.empty
 				value		= []
 			end
 
@@ -52,7 +52,7 @@ classdef EncodedNode < utils.treenode
 			if isempty(this.children)
 				value = this.prValue;
 			else
-				value = getStructValue(this);
+				value = [];
 			end
 		end
 
@@ -215,27 +215,6 @@ classdef EncodedNode < utils.treenode
 				val = {};
 			else
 				val = {node.value};
-			end
-		end
-	end
-
-	methods (Access = private)
-		function val = getStructValue (this)
-			val = struct;
-			[propname, ~, idx] = unique(string([this.children.name]), "stable");
-			for i=1:length(propname)
-				j = idx == i;
-				if sum(j) == 1
-					propval = this.children(j).value;
-				else
-					propval = {this.children(j).value};
-					if all(cellfun(@isscalar, propval))
-						try %#ok<TRYNC>
-							propval = cat(2, propval{:});
-						end
-					end
-				end
-				val.(propname(i)) = propval;
 			end
 		end
 	end
