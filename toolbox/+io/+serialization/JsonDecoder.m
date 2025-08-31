@@ -75,12 +75,12 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 	end
 
 	methods (Access = protected)
-		function this = beforeDecodingObjectArray (this)
-			if strlength(this(1).classInfo(end).DictionaryKey) > 0
+		function this = beforeDecodingObjectArray (this, classInfo)
+			if strlength(classInfo(end).DictionaryKey) > 0
 				if ~isscalar(this)
 					error('io:jsonnode:decodeDict', 'Cannot decode an object array of %s.', this.classsInfo(end).Name);
 				end
-				this = dict2array(this, this.classInfo.DictionaryKey);
+				this = dict2array(this, classInfo(end).DictionaryKey);
 			end
 		end
 
@@ -89,12 +89,8 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 				value = this.node.(property.SerializedName);
 				found = true;
 			catch
-				if property.Optional
-					value = missing;
-					found = false;
-				else
-					error('io:decoder:noprop', "Property '%s' not found in object of class '%s'.", property.SerializedName, this.classInfo(end).Name);
-				end
+				value = missing;
+				found = false;
 			end
 			if found
 				node = io.serialization.JsonDecoder(value, this.Options);

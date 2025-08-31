@@ -72,29 +72,26 @@ classdef (HandleCompatible, Abstract) serializable
 	end
 
 	methods (Access = ?io.serialization.Decoder, Sealed, Hidden, Static)
-		function this = mainDecodingEntryPoint (decoder, className)
+		function this = mainConstructingEntryPoint (decoder, className)
 			this = feval(className + ".constructObject", decoder);
-			if decoder.Format == "xml"
-				this = fromXml(this, decoder);
-			else
-				this = fromJson(this, decoder);
-			end
 		end
 	end
 
 	methods (Access = protected, Static)
 		function this = constructObject (decoder)
-			this = constructScalarSerializableObject(decoder);
+			this = callConstructor(decoder);
+		end
+	end
+
+	methods (Access = ?io.serialization.Decoder, Sealed, Hidden)
+		function this = mainDecodingEntryPoint (this, decoder)
+			this = this.decodeObject(decoder);
 		end
 	end
 
 	methods (Access = protected)
-		function this = fromJson (this, decoder)
-			this = decodeScalarSerializableObject(decoder, this);
-		end
-
-		function this = fromXml (this, decoder)
-			this = decodeScalarSerializableObject(decoder, this);
+		function this = decodeObject (this, decoder)
+			this = decoder.decodeObject(this);
 		end
 	end
 end

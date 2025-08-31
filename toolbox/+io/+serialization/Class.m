@@ -10,6 +10,7 @@ classdef Class < handle
 	properties (GetAccess = public, SetAccess = public, Transient)
 		Constructor			{mustBeFunction} = []
 		BeforeEncoding		{mustBeFunction} = []
+		BeforeDecoding		{mustBeFunction} = []
 		AfterDecoding		{mustBeFunction} = []
 		DictionaryKey(1,1)	string = missing
 		RootName(1,1)		string = missing
@@ -22,7 +23,6 @@ classdef Class < handle
 
 	properties (GetAccess = private, SetAccess = immutable, Transient)
 		metaClass			matlab.metadata.Class
-		checkSermode(1,1)	logical = true
 	end
 
 	methods (Static, Access = public)
@@ -135,6 +135,15 @@ classdef Class < handle
 			arg = namedargs2cell(arg);
 			prop = io.serialization.Property(this, string(missing), 'SerializedName', propertyName, arg{:});
 			this.PropertyList(end+1) = prop;
+		end
+
+		function properties = enabledProperties (this)
+			properties = cat(1, this.PropertyList);
+			properties(~[properties.Enabled]) = [];
+			if isempty(properties), return; end
+
+			[~,j] = unique([properties.SerializedName], 'stable', 'last');
+			properties = properties(j);
 		end
 
 		function sortProperties (this, order)

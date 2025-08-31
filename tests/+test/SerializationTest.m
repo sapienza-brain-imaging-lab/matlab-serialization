@@ -34,11 +34,11 @@ classdef SerializationTest < matlab.unittest.TestCase
 				modulate(M, M.region(1), M.connection(2));
 				modulate(M, "faccio", M.connection(1));
 
-				str = jsonencode(M);
+				str = jsonencode(M, PrettyPrint=true)
 				M2 = io.jsondecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M, M2);
 
-				str = xmlencode(M);
+				str = xmlencode(M, PrettyPrint=true)
 				M2 = xmldecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M, M2);
 			end

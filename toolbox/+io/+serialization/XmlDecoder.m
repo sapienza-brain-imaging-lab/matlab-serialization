@@ -142,7 +142,6 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 				dataType(1,1)	string = missing
 			end
 
-
 			if any(dataType == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
 				value = getTextValue(this, "number");
 				if dataType ~= "double"
@@ -165,6 +164,8 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 				end
 			elseif strlength(dataType) > 0
 				value = decodeObjectArray(this, dataType);
+			elseif all([this.HasTextValue])
+				value = getTextValue(this);
 			else
 				value = getNodeValues(this);
 			end
@@ -284,7 +285,7 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 	end
 
 	methods (Access = protected)
-		function this = beforeDecodingObjectArray (this)
+		function this = beforeDecodingObjectArray (this, ~)
 		end
 
 		function [value, found] = decodeProperty (this, property)
@@ -293,19 +294,15 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			if property.SerializationMode == "text"
 				if this.HasTextValue
 					value = getTextValue(this, property.DataType);
-				elseif property.Optional
-					found = false;
 				else
-					error('io:decoder:noprop', "Property '%s' not found in object of class '%s'.", property.SerializedName, this.classInfo(end));
+					found = false;
 				end
 			elseif property.SerializationMode == "attribute"
 				cacheAttributes(this);
 				if any(this.attributeNames == property.SerializedName)
 					value = getAttributeValue(this, property.SerializedName, property.DataType);
-				elseif property.Optional
-					found = false;
 				else
-					error('io:decoder:noprop', "Property '%s' not found in object of class '%s'.", property.SerializedName, this.classInfo(end));
+					found = false;
 				end
 			else
 				if strlength(property.ArrayElementName) > 0
