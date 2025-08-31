@@ -1,16 +1,19 @@
-classdef Property < handle & io.serialization.ValueEncodingOptions
+classdef Property < handle
 	properties (GetAccess = public, SetAccess = immutable)
 		DefiningClass				io.serialization.Class
 		PropertyName(1,1)			string
-		SerializedClass(1,1)		string = string(missing)
+		DataType(1,1)				string = string(missing)
 	end
 
 	properties (Access = public)
 		Enabled(1,1)				logical = true
+		Optional(1,1)				logical = false
 		SerializedName(1,1)			string {mustBeValidVariableName} = "prop"
-		Numeric(1,1)				logical = false
 		Encoder						{mustBeFunction} = []
 		Decoder						{mustBeFunction} = []
+		EncodeAsArray(1,1)			logical = false
+		ArrayElementName(1,1)		string = string(missing)
+		SerializationMode(1,1)		string {mustBeMember(SerializationMode, ["node","attribute","text"])} = "node"
 	end
 
 	methods (Access = ?io.serialization.Class)
@@ -25,8 +28,8 @@ classdef Property < handle & io.serialization.ValueEncodingOptions
 				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])} = "node"
 				arg.Encoder						{mustBeFunction} = []
 				arg.Decoder						{mustBeFunction} = []
-				arg.Array(1,1)					logical = false
-				arg.ArrayItemName(1,1)			string {mustBeValidVariableName} = "Item"
+				arg.EncodeAsArray(1,1)			logical = false
+				arg.ArrayElementName(1,1)		string = string(missing)
 			end
 
 			this.DefiningClass = definingClass;
@@ -37,14 +40,21 @@ classdef Property < handle & io.serialization.ValueEncodingOptions
 			this.SerializationMode = arg.SerializationMode;
 			this.Encoder = arg.Encoder;
 			this.Decoder = arg.Decoder;
-			this.Array = arg.Array;
-			this.ArrayItemName = arg.ArrayItemName;
+			this.EncodeAsArray = arg.EncodeAsArray;
+			this.ArrayElementName = arg.ArrayElementName;
 
 			if ~ismissing(arg.ClassName)
 				if any(arg.ClassName == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
-					this.Numeric = true;
-				elseif ~any(arg.ClassName == ["logical","char","string","cell","function_handle"])
-					this.SerializedClass = arg.ClassName;
+					this.DataType = "number";
+				elseif any(arg.ClassName == ["char","string","function_handle","datetime","duration"])
+					this.DataType = "string";
+				else
+					classInfo = io.serialization.Class.find(arg.ClassName);
+					if isempty(classInfo)	% isenumeration
+						this.DataType = "string";
+					else
+						this.DataType = arg.ClassName;
+					end
 				end
 			end
 		end
@@ -55,7 +65,7 @@ classdef Property < handle & io.serialization.ValueEncodingOptions
 			if numel(this) < 2
 				builtin('disp', this);
 			else
-				disp(table([this.PropertyName]', [this.SerializedName]', [this.SerializedClass]', {this.Encoder}', {this.Decoder}', [this.SerializationMode]', [this.Optional]', ...
+				disp(table([this.PropertyName]', [this.SerializedName]', [this.DataType]', {this.Encoder}', {this.Decoder}', [this.SerializationMode]', [this.Optional]', ...
 					'VariableNames', {'PropertyName', 'SerializedName', 'DataType', 'Encoder', 'Decoder', 'SerializationMode', 'Optional'}))
 			end
 

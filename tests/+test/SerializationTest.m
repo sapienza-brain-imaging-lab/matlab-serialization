@@ -1,32 +1,28 @@
-classdef TreeNodeTest < matlab.unittest.TestCase
+classdef SerializationTest < matlab.unittest.TestCase
 	properties (GetAccess = public, SetAccess = immutable)
 		dataFolder = fullfile(fileparts(fileparts(mfilename("fullpath"))), "data")
 	end
 
 	methods (Test)
 		function books (testCase)
-			[value, node] = io.deserialize(fullfile(testCase.dataFolder, "books.xml"));
-			txt = io.serialize(node, Format="xml");
-			[value2, node2] = io.deserialize(txt, Format="xml");
-			txt = io.serialize(value, Format="xml", RootName=node.name);
-			value3 = io.deserialize(txt, Format="xml");
+			value = xmldecode(fullfile(testCase.dataFolder, "books.xml"));
+			txt = xmlencode(value);
+			value2 = xmldecode(txt);
 			testCase.verifyEqual(value, value2);
-			testCase.verifyEqual(value, value3);
-			testCase.verifyEqual(node, node2);
 		end
 
 		function glossaryXml (testCase)
-			S = io.deserialize(fullfile(testCase.dataFolder, "glossary.xml"));
-			txt = io.serialize(S, Format="xml");
-			S2 = io.deserialize(txt, Format="xml");
-			testCase.verifyEqual(S, S2);
+			value = xmldecode(fullfile(testCase.dataFolder, "glossary.xml"));
+			txt = xmlencode(value);
+			value2 = xmldecode(txt);
+			testCase.verifyEqual(value, value2);
 		end
 
 		function glossaryJson (testCase)
-			S = io.deserialize(fullfile(testCase.dataFolder, "glossary.json"));
-			txt = io.serialize(S, Format="json");
-			S2 = io.deserialize(txt, Format="json");
-			testCase.verifyEqual(S, S2);
+			value = io.jsondecode(fullfile(testCase.dataFolder, "glossary.json"));
+			txt = io.jsonencode(value);
+			value2 = io.jsondecode(txt);
+			testCase.verifyEqual(value, value2);
 		end
 
 		function dcm (testCase)
@@ -42,8 +38,8 @@ classdef TreeNodeTest < matlab.unittest.TestCase
 				M2 = io.jsondecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M, M2);
 
-				str = writestruct(M);
-				M2 = io.readstruct(str, 'ni.dcm.Model', FileType='xml');
+				str = xmlencode(M);
+				M2 = xmldecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M, M2);
 			end
 		end
@@ -54,8 +50,8 @@ classdef TreeNodeTest < matlab.unittest.TestCase
 			obj2 = io.jsondecode(str, 'test.sertest');
 			testCase.verifyEqual(obj, obj2);
 
-			str = io.serialize(obj, Format="xml");
-			obj2 = io.deserialize(str, 'test.sertest', Format="xml");
+			str = xmlencode(obj);
+			obj2 = xmldecode(str, 'test.sertest');
 			testCase.verifyEqual(obj, obj2);
 		end
 	end

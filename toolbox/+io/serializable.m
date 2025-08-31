@@ -34,46 +34,66 @@ classdef (HandleCompatible, Abstract) serializable
 			end
 		end
 
-		function str = jsonencode (this, arg)
+		function str = jsonencode (this, options)
 			arguments
-				this							io.serializable
-				arg.ConvertInfAndNaN(1,1)	logical = false
-				arg.PrettyPrint(1,1)		logical = true
+				this		io.serializable
+				options.?io.serialization.JsonEncodingOptions
 			end
 
-			str = io.serialize(this, ...
-				Format = "json", ...
-				PrettyPrint = arg.PrettyPrint);
+			options = namedargs2cell(options);
+			options = io.serialization.JsonEncodingOptions(options{:});
+			encoder = io.serialization.JsonEncoder(options);
+			str = encode(encoder, this);
 		end
 	end
 
-	methods (Access = ?io.serialization.ObjectEncoder, Sealed, Hidden)
-		function encodeScalarSerializableObject (this, encoder)
-			encodeObject(this, encoder);
+	methods (Access = ?io.serialization.JsonEncoder, Sealed, Hidden)
+		function value = encodeScalarObjectToJson (this, encoder)
+			value = toJson(this, encoder);
+		end
+	end
+
+	methods (Access = ?io.serialization.XmlEncoder, Sealed, Hidden)
+		function encodeScalarObjectToXml (this, encoder)
+			toXml(this, encoder);
 		end
 	end
 
 	methods (Access = protected)
-		function encodeObject (~, encoder)
-			encodeScalarObject(encoder);
+		function value = toJson (this, encoder)
+			value = encodeScalarSerializableObject(encoder, this);
 		end
 	end
 
-	methods (Access = ?io.serialization.ObjectDecoder, Sealed, Hidden, Static)
-		function this = decodeScalarSerializableObject (decoder, className)
+	methods (Access = protected)
+		function toXml (this, encoder)
+			encodeScalarSerializableObject(encoder, this);
+		end
+	end
+
+	methods (Access = ?io.serialization.Decoder, Sealed, Hidden, Static)
+		function this = mainDecodingEntryPoint (decoder, className)
 			this = feval(className + ".constructObject", decoder);
-			this = decodeObject(this, decoder);
+			if decoder.Format == "xml"
+				this = fromXml(this, decoder);
+			else
+				this = fromJson(this, decoder);
+			end
 		end
 	end
 
 	methods (Access = protected, Static)
 		function this = constructObject (decoder)
-			this = constructScalarObject(decoder);
+			this = constructScalarSerializableObject(decoder);
 		end
 	end
 
 	methods (Access = protected)
-		function this = decodeObject (this, decoder)
+		function this = fromJson (this, decoder)
+			this = decodeScalarSerializableObject(decoder, this);
+		end
+
+		function this = fromXml (this, decoder)
 			this = decodeScalarSerializableObject(decoder, this);
 		end
 	end

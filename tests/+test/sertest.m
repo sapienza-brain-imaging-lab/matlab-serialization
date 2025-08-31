@@ -6,6 +6,8 @@ classdef sertest < io.serializable
 	properties
 		A(1,1)	string = "A"
 		B(1,1)	double = 13
+		C(1,1)	uint8 = 1
+		D(1,1)	string = "BBB"
 	end
 
 	methods

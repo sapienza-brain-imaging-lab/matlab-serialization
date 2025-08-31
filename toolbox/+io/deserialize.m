@@ -38,7 +38,7 @@ function [decoded, varargout] = deserialize (value, className, doptions, soption
 		node = deserialize(serializer, value, soptions);
 	end
 
-	decoder = io.decoder(doptions);
+	decoder = io.serializer(doptions);
 	decoded = decode(decoder, node, className);
 	if nargout > 1
 		varargout{1} = node;

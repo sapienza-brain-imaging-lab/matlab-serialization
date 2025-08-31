@@ -10,8 +10,6 @@ classdef Class < handle
 	properties (GetAccess = public, SetAccess = public, Transient)
 		Constructor			{mustBeFunction} = []
 		BeforeEncoding		{mustBeFunction} = []
-		AfterEncoding		{mustBeFunction} = []
-		BeforeDecoding		{mustBeFunction} = []
 		AfterDecoding		{mustBeFunction} = []
 		DictionaryKey(1,1)	string = missing
 		RootName(1,1)		string = missing
@@ -19,11 +17,12 @@ classdef Class < handle
 
 	properties (GetAccess = public, SetAccess = immutable, Transient)
 		ClassTree(:,1)		string
-		Customized(1,1)		logical = false
+		Serializable(1,1)	logical = false
 	end
 
 	properties (GetAccess = private, SetAccess = immutable, Transient)
 		metaClass			matlab.metadata.Class
+		checkSermode(1,1)	logical = true
 	end
 
 	methods (Static, Access = public)
@@ -32,16 +31,19 @@ classdef Class < handle
 		end
 	end
 
-	methods (Static, Access = {?io.serialization.ObjectEncoder, ?io.serialization.ObjectDecoder})
-		function [classInfo, classTree] = get (className)
+	methods (Static, Access = {?io.serializer, ?io.serialization.Property})
+		function classTree = find (className)
 			arguments
 				className(1,:)	string
 			end
 
 			classInfo = classDictionary(className);
 			classTree = io.serialization.Class.empty;
-			for i=1:length(classInfo.ClassTree)
-				classTree(i) = classDictionary(classInfo.ClassTree(i));
+			if ~isempty(classInfo)
+				for i=1:length(classInfo.ClassTree)
+					classTree(i) = classDictionary(classInfo.ClassTree(i));
+				end
+				classTree(end+1) = classInfo;
 			end
 		end
 	end
@@ -56,14 +58,17 @@ classdef Class < handle
 			if isempty(this.metaClass)
 				error('io:serialization:nosuchclass', 'Unknown class "%s".', className);
 			end
+			if this.metaClass.Enumeration
+				this(:) = [];
+				return;
+			end
 			this.Name = this.metaClass.Name;
-			this.ClassTree = getClassTree(this.metaClass);
+			[this.ClassTree, this.Serializable] = getClassTree(this.metaClass);
 
 			cprops = listConstantProps(this.metaClass);
 			listProperties(this, cprops);
 			customization = getCustomization(cprops);
-			this.Customized = ~isempty(customization);
-			if this.Customized
+			if ~isempty(customization)
 				customization(this);
 			end
 		end
@@ -104,7 +109,7 @@ classdef Class < handle
 				[ex, idx] = ismember(name(stillMissing), string([this(i).PropertyList.PropertyName]));
 				found(stillMissing) = ex;
 				stillMissing(stillMissing) = ~ex;
-				prop(found) = num2cell(this(i).PropertyList(idx));
+				prop(found) = num2cell(this(i).PropertyList(idx(ex)));
 				if ~any(stillMissing), break; end
 			end
 			if any(stillMissing)
@@ -154,6 +159,16 @@ classdef Class < handle
 			end
 			this.PropertyList = this.PropertyList(order);
 		end
+
+		function name = rootNodeName (this)
+			for i=numel(this):-1:1
+				if strlength(this(i).RootName) > 0
+					name = this(i).RootName;
+					return;
+				end
+			end
+			name = string(missing);
+		end
 	end
 
 	methods (Access = ?io.serialization.Property)
@@ -166,15 +181,15 @@ end
 function s = classDictionary (className)
 	persistent dictionary
 	if isempty(dictionary) || nargin == 0
-		dictionary = configureDictionary("string", "io.serialization.Class");
+		dictionary = configureDictionary("string", "cell");
 		s = [];
 	end
 	if nargin
 		if isKey(dictionary, className)
-			s = dictionary(className);
+			s = dictionary{className};
 		else
 			s = io.serialization.Class(className);
-			dictionary(className) = s;
+			dictionary{className} = s;
 		end
 	end
 end
@@ -184,8 +199,8 @@ function props = listInstanceProps (metaClass)
 	if ~isempty(props)
 		props = props([props.DefiningClass] == metaClass & ~[props.Constant] & ~[props.Transient]);
 	end
-	encodable = checkAccess({props.GetAccess}, 'io.encoder');
-	decodable = checkAccess({props.SetAccess}, 'io.decoder');
+	encodable = checkAccess({props.GetAccess}, 'io.serializer');
+	decodable = checkAccess({props.SetAccess}, 'io.serializer');
 	props = props(encodable & decodable);
 end
 
@@ -258,8 +273,8 @@ function className = getPropertyClass (props)
 	end
 end
 
-function classNames = getClassTree (metaClass)
-	foundPaths = followParents(metaClass, matlab.metadata.Class.empty);
+function [classNames, serializable] = getClassTree (metaClass)
+	[foundPaths, serializable] = followParents(metaClass, matlab.metadata.Class.empty, false);
 	if isempty(foundPaths)
 		classNames = {};
 		return
@@ -270,9 +285,12 @@ function classNames = getClassTree (metaClass)
 	classNames(end) = [];
 end
 
-function foundPaths = followParents (metaClass, parentPath)
+function [foundPaths, serializable] = followParents (metaClass, parentPath, serializable)
 	foundPaths = {};
 	if metaClass.Name == "io.serializable" || metaClass.Name == "handle" || startsWith(metaClass.Name, "matlab.")
+		if metaClass.Name == "io.serializable"
+			serializable = true;
+		end
 		foundPaths = {parentPath};
 		return;
 	end
@@ -282,7 +300,8 @@ function foundPaths = followParents (metaClass, parentPath)
 		return;
 	end
 	for i=1:length(parents)
-		subParentPath = followParents(parents(i), parentPath);
+		[subParentPath, ser] = followParents(parents(i), parentPath, serializable);
+		serializable = serializable || ser;
 		foundPaths = [foundPaths, subParentPath]; %#ok<AGROW>
 	end
 end

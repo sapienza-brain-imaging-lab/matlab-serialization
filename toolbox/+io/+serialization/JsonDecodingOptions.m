@@ -1,15 +1,14 @@
-classdef DecodingOptions
+classdef JsonDecodingOptions
 	properties (Access = public)
 		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
-		Encoding(1,1)			string = "UTF-8"
 		MissingStrings(1,:)		string
-		EnableDictionaries(1,1)	logical = true
+		Encoding(1,1)			string = "UTF-8"
 	end
 
 	methods
-		function this = DecodingOptions (options)
+		function this = JsonDecodingOptions (options)
 			arguments
-				options.?io.serialization.DecodingOptions
+				options.?io.serialization.JsonDecodingOptions
 			end
 
 			this.ReferenceFolder = pwd;

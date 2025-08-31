@@ -28,7 +28,7 @@ function [varargout] = serialize (value, eoptions, soptions)
 		eoptions.EnableDictionaries = false;
 	end
 
-	encoder = io.encoder(eoptions);
+	encoder = io.serializer(eoptions);
 	node = encode(encoder, value);
 
 	value = serialize(serializer, node, soptions);
