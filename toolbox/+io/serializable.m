@@ -34,16 +34,20 @@ classdef (HandleCompatible, Abstract) serializable
 			end
 		end
 
-		function str = jsonencode (this, options)
+		function [varargout] = jsonencode (this, fileName, options)
 			arguments
-				this		io.serializable
+				this			io.serializable
+				fileName(1,1)	string = string(missing)
 				options.?io.serialization.JsonEncodingOptions
 			end
 
 			options = namedargs2cell(options);
 			options = io.serialization.JsonEncodingOptions(options{:});
 			encoder = io.serialization.JsonEncoder(options);
-			str = encode(encoder, this);
+			str = encode(encoder, this, fileName);
+			if nargout || ~(strlength(fileName) > 0)
+				varargout{1} = str;
+			end
 		end
 	end
 

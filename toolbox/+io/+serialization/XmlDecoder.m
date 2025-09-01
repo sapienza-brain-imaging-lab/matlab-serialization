@@ -7,6 +7,7 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 	end
 
 	properties (Access = private, Transient)
+		node			matlab.io.xml.dom.Element
 		children		= 0
 		textValue		= 0
 		attributeNames	= 0
@@ -14,18 +15,6 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 	end
 
 	methods (Access = public, Static)
-		function this = load (fileName, options)
-			arguments
-				fileName(1,1)	string {mustBeFile}
-				options(1,1)	io.serialization.XmlDecodingOptions = io.serialization.XmlDecodingOptions
-			end
-
-			parser = matlab.io.xml.dom.Parser;
-			parser.Configuration.Comments = false;
-			document = parseFile(parser, fileName);
-			this = io.serialization.XmlDecoder(getDocumentElement(document), options);
-		end
-
 		function this = decode (text, options)
 			arguments
 				text(1,1)		string
@@ -34,7 +23,11 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 
 			parser = matlab.io.xml.dom.Parser;
 			parser.Configuration.Comments = false;
-			document = parseString(parser, text);
+			if isfile(text)
+				document = parseFile(parser, fileName);
+			else
+				document = parseString(parser, text);
+			end
 			this = io.serialization.XmlDecoder(getDocumentElement(document), options);
 		end
 	end

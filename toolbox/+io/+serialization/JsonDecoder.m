@@ -1,25 +1,21 @@
 classdef (Sealed) JsonDecoder < io.serialization.Decoder
 	methods (Access = public, Static)
-		function this = load (fileName, options)
-			arguments
-				fileName(1,1)	string {mustBeFile}
-				options(1,1)	io.serialization.JsonDecodingOptions = io.serialization.JsonDecodingOptions
-			end
-
-			text = fileread(fileName, Encoding=options.Encoding);
-			value = jsondecode(text);
-			this = io.serialization.JsonDecoder(value, options, true);
-		end
-
 		function this = decode (text, options)
 			arguments
 				text(1,1)		string
 				options(1,1)	io.serialization.JsonDecodingOptions = io.serialization.JsonDecodingOptions
 			end
 
+			if isfile(text)
+				text = fileread(text, Encoding=options.Encoding);
+			end
 			value = jsondecode(text);
 			this = io.serialization.JsonDecoder(value, options, true);
 		end
+	end
+
+	properties (Access = private, Transient)
+		node
 	end
 
 	methods (Access = private)
@@ -93,8 +89,8 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 				found = false;
 			end
 			if found
-				node = io.serialization.JsonDecoder(value, this.Options);
-				value = getValue(node, property.DataType);
+				subnode = io.serialization.JsonDecoder(value, this.Options);
+				value = getValue(subnode, property.DataType);
 			end
 		end
 	end

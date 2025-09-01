@@ -2,9 +2,8 @@ classdef Encoder < io.serializer
 	% API
 	%
 	% Class: serializableProperties, serializeDependentProperties, customizeEncoding
-	% Class: object = beforeEncoding (object, encodingOptions)
-	% io.serializable: object = toJson (object, encoder)
-	% io.serializable: toXml (object, encoder)
+	% Class: this = beforeEncoding (this, encoder)
+	% io.serializable: this = encodeObject (this, encoder)
 	% Property: value = encoder (object, value, encoder)
 
 	methods (Access = protected, Sealed)

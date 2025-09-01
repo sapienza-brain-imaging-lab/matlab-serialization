@@ -1,18 +1,13 @@
 classdef Decoder < io.serializer
 	% API
 	%
-	% Class: beforeDecoding (decoder)
 	% Class: this = afterDecoding (this, decoder)
 	% Class constructor: this = construct (decoder)
 	% io.serializable: this = decodeObject (this, decoder)
 	% Property: value = decoder (value, options)
 
-	properties (GetAccess = public, SetAccess = ?io.serializable, Transient)
+	properties (Access = ?io.serializable, Transient)
 		Properties(1,1)		struct
-	end
-
-	properties (Access = protected, Transient)
-		node
 	end
 
 	properties (Access = private, Transient)
@@ -41,12 +36,6 @@ classdef Decoder < io.serializer
 		function target = constructScalarObject (this)
 			this.property = enabledProperties(this.classTree);
 			this.Properties = struct;
-
-			for i=1:length(this.classTree)
-				if ~isempty(this.classTree(i).BeforeDecoding)
-					this.classTree(i).BeforeDecoding(this);
-				end
-			end
 
 			decodeProperties(this);
 			if this.classTree(end).Serializable

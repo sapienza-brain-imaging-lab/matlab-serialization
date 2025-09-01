@@ -10,7 +10,6 @@ classdef Class < handle
 	properties (GetAccess = public, SetAccess = public, Transient)
 		Constructor			{mustBeFunction} = []
 		BeforeEncoding		{mustBeFunction} = []
-		BeforeDecoding		{mustBeFunction} = []
 		AfterDecoding		{mustBeFunction} = []
 		DictionaryKey(1,1)	string = missing
 		RootName(1,1)		string = missing
