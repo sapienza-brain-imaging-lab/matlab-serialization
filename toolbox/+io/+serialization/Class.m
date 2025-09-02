@@ -295,8 +295,8 @@ end
 
 function [foundPaths, serializable] = followParents (metaClass, parentPath, serializable)
 	foundPaths = {};
-	if metaClass.Name == "io.serializable" || metaClass.Name == "handle" || startsWith(metaClass.Name, "matlab.")
-		if metaClass.Name == "io.serializable"
+	if metaClass.Name == "mixin.serializable" || metaClass.Name == "handle" || startsWith(metaClass.Name, "matlab.")
+		if metaClass.Name == "mixin.serializable"
 			serializable = true;
 		end
 		foundPaths = {parentPath};

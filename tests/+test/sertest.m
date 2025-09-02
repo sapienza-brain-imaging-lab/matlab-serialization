@@ -1,4 +1,4 @@
-classdef sertest < io.serializable
+classdef sertest < mixin.serializable
 	properties (Access = private, Constant)
 		customizeEncoding = @myCustomizer
 	end
@@ -19,21 +19,21 @@ classdef sertest < io.serializable
 	methods (Access = protected)
 		function encodeObject (this, encoder)
 			disp('Encoding object');
-			encodeObject@io.serializable(this, encoder);
+			encodeObject@mixin.serializable(this, encoder);
 		end
 	end
 
 	methods (Access = protected, Static)
 		function decodedObj = constructObject(decoder)
 			disp('Constructing object');
-			decodedObj = constructObject@io.serializable(decoder);
+			decodedObj = constructObject@mixin.serializable(decoder);
 		end
 	end
 
 	methods (Access = protected)
 		function this = decodeObject(this, decoder)
 			disp('Decoding object');
-			this = decodeObject@io.serializable(this, decoder);
+			this = decodeObject@mixin.serializable(this, decoder);
 		end
 	end
 end

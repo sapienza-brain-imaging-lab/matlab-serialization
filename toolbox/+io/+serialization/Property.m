@@ -102,7 +102,7 @@ function val = mustBeValidString (val)
 end
 
 function flag = isSerializable (metaClass)
-	flag = any(strcmp({metaClass.Name}, 'io.serializable'));
+	flag = any(strcmp({metaClass.Name}, 'mixin.serializable'));
 	if ~flag
 		parent = cat(1, metaClass.SuperclassList);
 		if ~isempty(parent)

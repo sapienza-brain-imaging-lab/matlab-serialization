@@ -71,12 +71,13 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 	end
 
 	methods (Access = protected)
-		function this = beforeDecodingObjectArray (this, classInfo)
-			if strlength(classInfo(end).DictionaryKey) > 0
+		function this = beforeDecodingObjectArray (this, classTree)
+			dictKey = classTree(end).DictionaryKey;
+			if strlength(dictKey) > 0
 				if ~isscalar(this)
 					error('io:jsonnode:decodeDict', 'Cannot decode an object array of %s.', this.classsInfo(end).Name);
 				end
-				this = dict2array(this, classInfo(end).DictionaryKey);
+				this = dict2array(this, dictKey);
 			end
 		end
 

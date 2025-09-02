@@ -15,14 +15,15 @@ classdef SerializationTest < matlab.unittest.TestCase
 			value = xmldecode(fullfile(testCase.dataFolder, "glossary.xml"));
 			txt = xmlencode(value);
 			value2 = xmldecode(txt);
-			testCase.verifyEqual(value, value2);
+			testCase.verifyEqual(value2, value);
 		end
 
 		function glossaryJson (testCase)
 			value = io.jsondecode(fullfile(testCase.dataFolder, "glossary.json"));
-			txt = io.jsonencode(value);
+			encoder = io.serialization.JsonEncoder.encode(value);
+			txt = write(encoder);
 			value2 = io.jsondecode(txt);
-			testCase.verifyEqual(value, value2);
+			testCase.verifyEqual(value2, value);
 		end
 
 		function dcm (testCase)
@@ -36,11 +37,11 @@ classdef SerializationTest < matlab.unittest.TestCase
 
 				str = jsonencode(M, PrettyPrint=true)
 				M2 = io.jsondecode(str, 'ni.dcm.Model');
-				testCase.verifyEqual(M, M2);
+				testCase.verifyEqual(M2, M);
 
 				str = xmlencode(M, PrettyPrint=true)
 				M2 = xmldecode(str, 'ni.dcm.Model');
-				testCase.verifyEqual(M, M2);
+				testCase.verifyEqual(M2, M);
 			end
 		end
 
@@ -48,11 +49,11 @@ classdef SerializationTest < matlab.unittest.TestCase
 			obj = test.sertest;
 			str = jsonencode(obj);
 			obj2 = io.jsondecode(str, 'test.sertest');
-			testCase.verifyEqual(obj, obj2);
+			testCase.verifyEqual(obj2, obj);
 
 			str = xmlencode(obj);
 			obj2 = xmldecode(str, 'test.sertest');
-			testCase.verifyEqual(obj, obj2);
+			testCase.verifyEqual(obj2, obj);
 		end
 	end
 end

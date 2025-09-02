@@ -1,9 +1,21 @@
 classdef (Sealed) JsonEncoder < io.serialization.Encoder
 	properties (GetAccess = private, Transient)
-		classInfo		cell
+		data
 	end
 
-	methods
+	methods (Access = public, Static)
+		function encoder = encode (data, options)
+			arguments
+				data
+				options(1,1) io.serialization.JsonEncodingOptions = io.serialization.JsonEncodingOptions
+			end
+
+			encoder = io.serialization.JsonEncoder(options);
+			setValue(encoder, data);
+		end
+	end
+
+	methods (Access = private)
 		function this = JsonEncoder (options)
 			arguments
 				options(1,1)	io.serialization.JsonEncodingOptions = io.serialization.JsonEncodingOptions
@@ -14,27 +26,40 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 	end
 
 	methods (Access = public, Sealed)
-		function value = encode (this, value, fileName)
+		function [varargout] = write (this, fileName)
 			arguments (Input)
 				this(1,1)		io.serialization.JsonEncoder
-				value
 				fileName(1,1)	string = string(missing)
 			end
 
-			[value, shouldEncode] = encodeValue(this, value, false);
-			if shouldEncode
-				if this.Options.EncodeAsArray && isscalar(value)
-					value = {value};
-				end
-			else
-				value = [];
-			end
-
-			value = jsonencode(value, ...
+			text = jsonencode(this.data, ...
 				PrettyPrint = this.Options.PrettyPrint, ...
 				ConvertInfAndNaN = this.Options.ConvertInfAndNaN);
-			if strlength(fileName) > 0
-				writelines(value, fileName, Encoding=this.Options.Encoding);
+			hasFilename = strlength(fileName) > 0;
+			if hasFilename
+				writelines(text, fileName, Encoding=this.Options.Encoding);
+			end
+			if nargout || ~hasFilename
+				varargout{1} = text;
+			end
+		end
+
+		function setValue (this, value, optional)
+			arguments (Input)
+				this(1,1)		io.serialization.JsonEncoder
+				value
+				optional(1,1)	logical = false
+			end
+
+			[value, shouldEncode] = encodeValue(this, value, optional);
+			if shouldEncode
+				if this.Options.EncodeAsArray && isscalar(value)
+					this.data = {value};
+				else
+					this.data = value;
+				end
+			else
+				this.data = [];
 			end
 		end
 	end
@@ -60,7 +85,14 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 			elseif istable(value)
 				value = encodeStructureArray(this, table2struct(value));
 			elseif isobject(value)
-				value = encodeObjectArray(this, value);
+				child = encodeObjectArray(this, "", value);
+				if isempty(child)
+					value = [];
+				elseif isscalar(value)
+					value = child.data;
+				else
+					value = {child.data};
+				end
 			elseif iscell(value)
 				value = cellfun(@(v) encodeValue(this, v, false), value, UniformOutput=false);
 			elseif ~isnumeric(value) && ~islogical(value)
@@ -82,74 +114,47 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 				end
 			end
 		end
-
-		function evalue = encodeObjectArray (this, value)
-			this.classInfo{end+1} = getClass(this, class(value));
-			evalue = cell(1, numel(value));
-			for i=1:numel(evalue)
-				if this.classInfo{end}(end).Serializable
-					evalue{i} = encodeScalarObjectToJson(value(i), this);
-				else
-					evalue{i} = encodeScalarObject(this, value(i));
-				end
-			end
-			dictKey = this.classInfo{end}(end).DictionaryKey;
-			if strlength(dictKey) > 0
-				evalue = array2dict(this, evalue, dictKey);
-			elseif isscalar(value)
-				evalue = evalue{1};
-			end
-			this.classInfo(end) = [];
-		end
 	end
 
-	methods (Access = ?io.serializable, Sealed)
-		function eobject = encodeScalarSerializableObject (this, object)
-			arguments
-				this(1,1)	io.serialization.JsonEncoder
-				object
-			end
+	methods (Access = protected)
+		function child = createObjectNode(this, ~)
+			child = io.serialization.JsonEncoder(this.Options);
+		end
 
-			if strcmp(class(object), this.classInfo{end}(end).Name) && isscalar(object)
-				eobject = encodeScalarObject(this, object);
-			else
-				[value, shouldEncode] = encodeValue(this, object, false);
-				if shouldEncode
-					eobject = value;
-				else
-					eobject = [];
+		function encodeObjectProperty (this, property, value)
+			[value, shouldEncode] = encodeValue(this, value, property.Optional);
+			if shouldEncode
+				if property.EncodeAsArray > 0 && isscalar(value)
+					value = {value};
+				end
+				this.data.(property.SerializedName) = value;
+			end
+		end
+
+		function this = afterEncodingObjectArray (this, classTree)
+			if isempty(this), return; end
+			dictKey = classTree(end).DictionaryKey;
+			if strlength(dictKey) > 0
+				try
+					this = array2dict(this, dictKey);
+				catch
+					error('io:serialize:dict', "Failed to create dictionary with key '%s' from object(s) of class '%s'.", dictionaryKey, classTree(end).Name);
 				end
 			end
 		end
 	end
 
 	methods (Access = private)
-		function eobject = encodeScalarObject (this, object)
-			eobject = struct;
-			object = beforeEncoding(this, object, this.classInfo{end});
-			properties = listProperties(this, this.classInfo{end});
-			for i=1:length(properties)
-				value = getObjectPropertyValue(this, object, properties(i));
-				[value, shouldEncode] = encodeValue(this, value, properties(i).Optional);
-				if shouldEncode
-					if properties(i).EncodeAsArray > 0 && isscalar(value)
-						value = {value};
-					end
-					eobject.(properties(i).SerializedName) = value;
-				end
-			end
-		end
-
-		function evalue = array2dict(this, evalue, dictionaryKey)
-			try
-				name = cellfun(@(n)n.(dictionaryKey), evalue, UniformOutput=false);
-				assert(all(cellfun(@isstring, name)));
-			catch
-				error('io:serialize:dict', "Failed to create dictionary with key '%s' from object(s) of class '%s'.", dictionaryKey, this.classInfo{end}(end));
-			end
-
-			evalue = [name; cellfun(@(n)rmfield(n, dictionaryKey), evalue, UniformOutput=false)];
-			evalue = struct(evalue{:});
+		function this = array2dict(this, dictionaryKey)
+			value = {this.data};
+			name = cellfun(@(n)n.(dictionaryKey), value, UniformOutput=false);
+			assert(all(cellfun(@isstring, name)));
+			assert(all(cellfun(@isscalar, name)));
+			value = cellfun(@(n)rmfield(n, dictionaryKey), value, UniformOutput=false);
+			value = [name; value];
+			value = struct(value{:});
+			this = this(1);
+			setValue(this, value);
 		end
 	end
 end

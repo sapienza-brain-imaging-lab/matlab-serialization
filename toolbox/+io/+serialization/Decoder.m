@@ -3,10 +3,10 @@ classdef Decoder < io.serializer
 	%
 	% Class: this = afterDecoding (this, decoder)
 	% Class constructor: this = construct (decoder)
-	% io.serializable: this = decodeObject (this, decoder)
+	% mixin.serializable: this = decodeObject (this, decoder)
 	% Property: value = decoder (value, options)
 
-	properties (Access = ?io.serializable, Transient)
+	properties (Access = ?mixin.serializable, Transient)
 		Properties(1,1)		struct
 	end
 
@@ -39,7 +39,7 @@ classdef Decoder < io.serializer
 
 			decodeProperties(this);
 			if this.classTree(end).Serializable
-				target = io.serializable.mainConstructingEntryPoint(this, this.classTree(end).Name);
+				target = mixin.serializable.mainConstructingEntryPoint(this, this.classTree(end).Name);
 			else
 				target = callConstructor(this);
 			end
@@ -65,7 +65,7 @@ classdef Decoder < io.serializer
 		end
 	end
 
-	methods (Access = ?io.serializable, Sealed)
+	methods (Access = ?mixin.serializable, Sealed)
 		function target = callConstructor (this)
 			constructed = false;
 			for i=length(this.classTree):-1:1
@@ -94,7 +94,7 @@ classdef Decoder < io.serializer
 		end
 	end
 
-	methods (Access = ?io.serializable, Sealed)
+	methods (Access = ?mixin.serializable, Sealed)
 		function target = decodeObject (this, target)
 			for i=1:length(this.property)
 				prop = this.property(i);
@@ -111,7 +111,7 @@ classdef Decoder < io.serializer
 	end
 
 	methods (Access = protected, Abstract)
-		this = beforeDecodingObjectArray (this)
+		this = beforeDecodingObjectArray (this, classInfo)
 		[value, found] = decodeProperty(this, property)
 	end
 end
