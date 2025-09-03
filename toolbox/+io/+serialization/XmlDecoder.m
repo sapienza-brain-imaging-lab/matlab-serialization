@@ -24,8 +24,11 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			parser = matlab.io.xml.dom.Parser;
 			parser.Configuration.Comments = false;
 			if isfile(text)
-				document = parseFile(parser, text);
+				options.FileName = io.abspath(text);
+				options.ReferenceFolder = fileparts(options.FileName);
+				document = parseFile(parser, options.FileName);
 			else
+				options.FileName = missing;
 				document = parseString(parser, text);
 			end
 			this = io.serialization.XmlDecoder(getDocumentElement(document), options);

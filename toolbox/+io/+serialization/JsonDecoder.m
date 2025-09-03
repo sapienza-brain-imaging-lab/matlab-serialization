@@ -7,7 +7,11 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 			end
 
 			if isfile(text)
-				text = fileread(text, Encoding=options.Encoding);
+				options.FileName = io.abspath(text);
+				options.ReferenceFolder = fileparts(options.FileName);
+				text = fileread(options.FileName, Encoding=options.Encoding);
+			else
+				options.FileName = missing;
 			end
 			value = jsondecode(text);
 			this = io.serialization.JsonDecoder(value, options, true);

@@ -5,6 +5,10 @@ classdef JsonDecodingOptions
 		Encoding(1,1)			string = "UTF-8"
 	end
 
+	properties (GetAccess = public, SetAccess = ?io.serialization.Decoder)
+		FileName(1,1)			string = missing
+	end
+
 	methods
 		function this = JsonDecodingOptions (options)
 			arguments
