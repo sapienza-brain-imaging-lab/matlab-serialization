@@ -44,6 +44,24 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 			end
 		end
 
+		function addChild (this, name, value, optional)
+			arguments
+				this(1,1)		io.serialization.JsonEncoder
+				name(1,1)		string {mustBeValidVariableName}
+				value
+				optional(1,1)	logical = false
+			end
+
+			if ~isstruct(this.data) || ~isscalar(this.data)
+				warning('You cannot add a child to this node, because it does not contain a scalar object.');
+			end
+
+			[value, shouldEncode] = encodeValue(this, value, optional);
+			if shouldEncode
+				this.data.(name) = value;
+			end
+		end
+
 		function setValue (this, value, optional)
 			arguments (Input)
 				this(1,1)		io.serialization.JsonEncoder
@@ -58,8 +76,6 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 				else
 					this.data = value;
 				end
-			else
-				this.data = [];
 			end
 		end
 	end
@@ -113,12 +129,16 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 					end
 				end
 			end
+			if isscalar(evalue)
+				evalue = evalue{1};
+			end
 		end
 	end
 
 	methods (Access = protected)
 		function child = createObjectNode(this, ~)
 			child = io.serialization.JsonEncoder(this.Options);
+			child.data = struct;
 		end
 
 		function encodeObjectProperty (this, property, value)
@@ -133,7 +153,7 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 
 		function this = afterEncodingObjectArray (this, classTree)
 			if isempty(this), return; end
-			dictKey = classTree(end).DictionaryKey;
+			dictKey = getDictionaryKey(classTree);
 			if strlength(dictKey) > 0
 				try
 					this = array2dict(this, dictKey);

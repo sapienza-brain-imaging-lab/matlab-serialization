@@ -62,8 +62,9 @@ classdef Class < handle
 				return;
 			end
 			this.Name = this.metaClass.Name;
-			[this.ClassTree, this.Serializable] = getClassTree(this.metaClass);
+			this.RootName = extract(this.Name, regexpPattern("[^.]+$"));
 
+			[this.ClassTree, this.Serializable] = getClassTree(this.metaClass);
 			cprops = listConstantProps(this.metaClass);
 			listProperties(this, cprops);
 			customization = getCustomization(cprops);
@@ -79,7 +80,8 @@ classdef Class < handle
 			end
 
 			enabled = getEnabledProperties(props, cprops);
-			optional = getOptionalProperties(props, cprops);
+			[defaultValue, hasDefaultValue] = getDefaultValues(props);
+			optional = getOptionalProperties(props, cprops, hasDefaultValue);
 			className = getPropertyClass(props);
 
 			for i=1:length(props)
@@ -89,6 +91,9 @@ classdef Class < handle
 					ClassName=className(i), ...
 					Enabled=enabled(i), ...
 					Optional=optional(i));
+				if hasDefaultValue(i)
+					this.PropertyList(i).DefaultValue = defaultValue{i};
+				end
 			end
 		end
 	end
@@ -126,6 +131,8 @@ classdef Class < handle
 				arg.Decoder(1,1)				function_handle
 				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])}
 				arg.Optional(1,1)				logical
+				arg.DefaultValue
+				arg.SaveIfDefault(1,1)			logical
 			end
 
 			if any(string([this.PropertyList.PropertyName]) == propertyName)
@@ -172,6 +179,16 @@ classdef Class < handle
 			for i=numel(this):-1:1
 				if strlength(this(i).RootName) > 0
 					name = this(i).RootName;
+					return;
+				end
+			end
+			name = string(missing);
+		end
+
+		function name = getDictionaryKey (this)
+			for i=numel(this):-1:1
+				if strlength(this(i).DictionaryKey) > 0
+					name = this(i).DictionaryKey;
 					return;
 				end
 			end
@@ -245,12 +262,24 @@ function enabled = getEnabledProperties (props, cprops)
 	end
 end
 
-function optional = getOptionalProperties (props, cprops)
+function optional = getOptionalProperties (props, cprops, hasDefaultValue)
 	[optional, found] = findConstantProperty(cprops, "optionalProperties");
 	if found && (ischar(optional) || iscellstr(optional) || isstring(optional))
 		optional = ismember({props.Name}, string(optional));
 	else
-		optional = false(size(props));
+		optional = hasDefaultValue;
+	end
+end
+
+function [defaultValue, hasDefaultValue] = getDefaultValues (props)
+	hasDefaultValue = false(size(props));
+	defaultValue = cell(size(props));
+	for i=1:length(props)
+		try
+			defaultValue{i} = props(i).DefaultValue;
+			hasDefaultValue(i) = true;
+		catch
+		end
 	end
 end
 

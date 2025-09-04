@@ -132,39 +132,16 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			end
 		end
 
-		function value = getValue (this, dataType)
+		function value = getChildValue (this, name, dataType)
 			arguments
 				this(1,:)		io.serialization.XmlDecoder
-				dataType(1,1)	string = missing
+				name(1,1)		string {mustBeNonzeroLengthText}
+				dataType		= string.empty
 			end
 
-			if any(dataType == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
-				value = getTextValue(this, "number");
-				if dataType ~= "double"
-					value = feval(dataType, value);
-				end
-			elseif any(dataType == ["string","logical","number","datetime","duration","function_handle"])
-				value = getTextValue(this, dataType);
-			elseif dataType == "cell"
-				value = getNodeValues(this);
-				if ~iscell(value)
-					value = num2cell(value);
-				end
-			elseif any(dataType == ["struct","table"])
-				value = getNodeValues(this);
-				if ~isstruct(value)
-					error('io:xmlnode:convertToStruct', 'Cannot convert these nodes into a structure array.');
-				end
-				if dataType == "table"
-					value = struct2table(value);
-				end
-			elseif strlength(dataType) > 0
-				value = decodeObjectArray(this, dataType);
-			elseif all([this.HasTextValue])
-				value = getTextValue(this);
-			else
-				value = getNodeValues(this);
-			end
+			child = this.Children;
+			child = child(string([child.Name]) == name);
+			value = getValue(child, dataType);
 		end
 
 		function T = table (this)
@@ -269,7 +246,7 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 				if hasChildren
 					[propname, ~, idx] = unique([this.children.Name], "stable");
 					for i=1:length(propname)
-						value.(propname{i}) = getValue(this.Children(idx == i));
+						value.(propname{i}) = decodeValue(this.Children(idx == i), string(missing));
 					end
 				end
 			elseif this.HasTextValue
@@ -316,8 +293,38 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 					child = getChildren(this, property.SerializedName, "nonempty");
 				end
 				if found
-					value = getValue(child, property.DataType);
+					value = decodeValue(child, property.DataType);
 				end
+			end
+		end
+
+		function value = decodeValue (this, dataType)
+			if any(dataType == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
+				value = getTextValue(this, "number");
+				if dataType ~= "double"
+					value = feval(dataType, value);
+				end
+			elseif any(dataType == ["string","logical","number","datetime","duration","function_handle"])
+				value = getTextValue(this, dataType);
+			elseif dataType == "cell"
+				value = getNodeValues(this);
+				if ~iscell(value)
+					value = num2cell(value);
+				end
+			elseif any(dataType == ["struct","table"])
+				value = getNodeValues(this);
+				if ~isstruct(value)
+					error('io:xmlnode:convertToStruct', 'Cannot convert these nodes into a structure array.');
+				end
+				if dataType == "table"
+					value = struct2table(value);
+				end
+			elseif strlength(dataType) > 0
+				value = decodeObjectArray(this, dataType);
+			elseif all([this.HasTextValue])
+				value = getTextValue(this);
+			else
+				value = getNodeValues(this);
 			end
 		end
 	end

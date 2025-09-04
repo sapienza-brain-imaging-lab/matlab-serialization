@@ -8,12 +8,24 @@ classdef Property < handle
 	properties (Access = public)
 		Enabled(1,1)				logical = true
 		Optional(1,1)				logical = false
+		SaveIfDefault(1,1)			logical = true
+	end
+
+	properties (Access = public, Dependent)
+		DefaultValue
+	end
+
+	properties (Access = public)
 		SerializedName(1,1)			string {mustBeValidVariableName} = "prop"
 		Encoder						{mustBeFunction} = []
 		Decoder						{mustBeFunction} = []
 		EncodeAsArray(1,1)			logical = false
 		ArrayElementName(1,1)		string = string(missing)
 		SerializationMode(1,1)		string {mustBeMember(SerializationMode, ["node","attribute","text"])} = "node"
+	end
+
+	properties (Access = private)
+		defaultValue				= []
 	end
 
 	methods (Access = ?io.serialization.Class)
@@ -24,6 +36,8 @@ classdef Property < handle
 				arg.ClassName(1,1)				string = string(missing)
 				arg.Enabled(1,1)				logical = true
 				arg.Optional(1,1)				logical = false
+				arg.DefaultValue
+				arg.SaveIfDefault(1,1)			logical
 				arg.SerializedName(1,1)			string {mustBeValidVariableName} = propertyName
 				arg.SerializationMode(1,1)		string {mustBeMember(arg.SerializationMode, ["node","attribute","text"])} = "node"
 				arg.Encoder						{mustBeFunction} = []
@@ -42,6 +56,12 @@ classdef Property < handle
 			this.Decoder = arg.Decoder;
 			this.EncodeAsArray = arg.EncodeAsArray;
 			this.ArrayElementName = arg.ArrayElementName;
+			if isfield(arg, 'DefaultValue')
+				this.DefaultValue = arg.DefaultValue;
+			end
+			if isfield(arg, 'SaveIfDefault')
+				this.SaveIfDefault = arg.SaveIfDefault;
+			end
 
 			if ~ismissing(arg.ClassName)
 				if any(arg.ClassName == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
@@ -61,6 +81,15 @@ classdef Property < handle
 	end
 
 	methods
+		function value = get.DefaultValue (this)
+			value = this.defaultValue;
+		end
+
+		function set.DefaultValue (this, value)
+			this.defaultValue = value;
+			this.SaveIfDefault = false;
+		end
+
 		function disp (this)
 			if numel(this) < 2
 				builtin('disp', this);

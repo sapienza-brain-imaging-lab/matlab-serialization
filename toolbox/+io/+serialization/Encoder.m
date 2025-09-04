@@ -8,14 +8,16 @@ classdef Encoder < io.serializer
 
 	properties (GetAccess = private, Transient)
 		classTree	io.serialization.Class
+		property	io.serialization.Property
 	end
 
 	methods (Access = protected, Sealed)
 		function child = encodeObjectArray(this, name, object)
-			classInfo = getClass(this, class(object));
+			[classInfo, props] = getClass(this, class(object));
 			for i=1:numel(object)
 				child(i) = createObjectNode(this, name); %#ok<AGROW>
 				child(i).classTree = classInfo; %#ok<AGROW>
+				child(i).property = props; %#ok<AGROW>
 				encodeScalarObject(child(i), object(i));
 			end
 			child = afterEncodingObjectArray(child, classInfo);
@@ -26,7 +28,7 @@ classdef Encoder < io.serializer
 
 		function encodeScalarObject (this, object)
 			if isempty(this.classTree)
-				this.classTree = getClass(this, class(object));
+				[this.classTree, this.property] = getClass(this, class(object));
 			end
 			if this.classTree(end).Serializable
 				mainEncodingEntryPoint(object, this);
@@ -44,19 +46,21 @@ classdef Encoder < io.serializer
 				end
 			end
 
-			properties = listProperties(this, this.classTree);
-			if isempty(properties), return; end
-			for i=1:length(properties)
-				property = properties(i);
-				if ismissing(property.PropertyName)
+			for i=1:length(this.property)
+				prop = this.property(i);
+				if ismissing(prop.PropertyName)
 					value = [];
 				else
-					value = object.(property.PropertyName);
+					value = object.(prop.PropertyName);
 				end
-				if ~isempty(property.Encoder)
-					value = feval(property.Encoder, object, value, this);
+				if ~isempty(prop.Encoder)
+					value = feval(prop.Encoder, object, value, this);
 				end
-				encodeObjectProperty(this, property, value);
+				if ~prop.Optional ...
+						|| prop.SaveIfDefault ...
+						|| ~isequal(prop.DefaultValue, value)
+					encodeObjectProperty(this, prop, value);
+				end
 			end
 		end
 	end

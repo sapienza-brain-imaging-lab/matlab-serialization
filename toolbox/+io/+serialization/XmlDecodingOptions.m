@@ -9,6 +9,7 @@ classdef XmlDecodingOptions
 
 	properties (GetAccess = public, SetAccess = ?io.serialization.Decoder)
 		FileName(1,1)			string = missing
+		Reloading(1,1)			logical = false
 	end
 
 	methods
