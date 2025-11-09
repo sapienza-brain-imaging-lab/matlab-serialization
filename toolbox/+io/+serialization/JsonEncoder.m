@@ -1,15 +1,64 @@
+%JSONENCODER Class for encoding MATLAB objects to JSON format
+%   This class provides functionality to serialize MATLAB objects, arrays,
+%   and structures into JSON format. It supports all basic MATLAB types
+%   and custom objects that inherit from mixin.serializable.
+%
+%   Features:
+%   - Automatic type conversion to JSON-compatible formats
+%   - Support for array serialization
+%   - Dictionary format encoding for object arrays
+%   - Pretty printing option
+%   - Special handling for Inf/NaN values
+%
+%   Supported MATLAB types:
+%   - Numeric arrays
+%   - Logical arrays
+%   - Strings and character arrays
+%   - Cell arrays
+%   - Structures and tables
+%   - Function handles
+%   - datetime and duration
+%   - Enums and categorical arrays
+%   - Custom objects (via mixin.serializable)
+%
+%   Example:
+%      % Create encoder for an object
+%      encoder = JsonEncoder.encode(obj);
+%      % Get JSON string
+%      json = write(encoder);
+%
+%   See also IO.SERIALIZATION.ENCODER, IO.SERIALIZATION.JSONENCODINGOPTIONS
 classdef (Sealed) JsonEncoder < io.serialization.Encoder
 	properties (GetAccess = private, Transient)
+		%DATA Internal representation of the JSON structure
 		data
 	end
 
 	methods (Access = public, Static)
-		function encoder = encode (data, options)
+		function encoder = encode (data, fileName, options)
+			%ENCODE Create an encoder for MATLAB data
+			%   ENCODER = ENCODE(DATA) creates an encoder for the given data
+			%
+			%   ENCODER = ENCODE(DATA, FILENAME) also specifies a file to
+			%   save the JSON output
+			%
+			%   ENCODER = ENCODE(DATA, FILENAME, OPTIONS) uses custom
+			%   encoding options
+			%
+			%   Input arguments:
+			%   - DATA: MATLAB value to encode
+			%   - FILENAME: Optional output file path
+			%   - OPTIONS: Optional JsonEncodingOptions object
+			%
+			%   Output arguments:
+			%   - ENCODER: Configured JsonEncoder instance
 			arguments
 				data
-				options(1,1) io.serialization.JsonEncodingOptions = io.serialization.JsonEncodingOptions
+				fileName(1,1)	string = missing
+				options(1,1)	io.serialization.JsonEncodingOptions = io.serialization.JsonEncodingOptions
 			end
 
+			options = io.serialization.Encoder.setFileOptions(options, fileName);
 			encoder = io.serialization.JsonEncoder(options);
 			setValue(encoder, data);
 		end
@@ -26,18 +75,30 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 	end
 
 	methods (Access = public, Sealed)
-		function [varargout] = write (this, fileName)
+		function [varargout] = write (this)
+			%WRITE Generate JSON output
+			%   STR = WRITE(OBJ) converts the encoded data to a JSON string
+			%
+			%   WRITE(OBJ) writes the JSON to the file specified in the
+			%   options, if any
+			%
+			%   The JSON output respects the following options:
+			%   - PrettyPrint: For formatted output
+			%   - ConvertInfAndNaN: For handling special numeric values
+			%   - Encoding: For file output character encoding
+			%
+			%   Output arguments:
+			%   - STR: JSON string (if no filename or output requested)
 			arguments (Input)
 				this(1,1)		io.serialization.JsonEncoder
-				fileName(1,1)	string = string(missing)
 			end
 
 			text = jsonencode(this.data, ...
 				PrettyPrint = this.Options.PrettyPrint, ...
 				ConvertInfAndNaN = this.Options.ConvertInfAndNaN);
-			hasFilename = strlength(fileName) > 0;
+			hasFilename = strlength(this.Options.FileName) > 0;
 			if hasFilename
-				writelines(text, fileName, Encoding=this.Options.Encoding);
+				writelines(text, this.Options.FileName, Encoding=this.Options.Encoding);
 			end
 			if nargout || ~hasFilename
 				varargout{1} = text;
@@ -45,6 +106,19 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 		end
 
 		function addChild (this, name, value, optional)
+			%ADDCHILD Add a named value to the JSON structure
+			%   ADDCHILD(OBJ, NAME, VALUE) adds a field named NAME with
+			%   the given VALUE to the current JSON object
+			%
+			%   ADDCHILD(OBJ, NAME, VALUE, OPTIONAL) specifies if the
+			%   value is optional (missing values are skipped if true)
+			%
+			%   Input arguments:
+			%   - NAME: Field name (must be valid MATLAB variable name)
+			%   - VALUE: Value to encode
+			%   - OPTIONAL: Logical flag for optional values
+			%
+			%   Throws a warning if the current node cannot accept children
 			arguments
 				this(1,1)		io.serialization.JsonEncoder
 				name(1,1)		string {mustBeValidVariableName}
@@ -63,6 +137,19 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 		end
 
 		function setValue (this, value, optional)
+			%SETVALUE Set the value for the current JSON node
+			%   SETVALUE(OBJ, VALUE) sets the encoded value for this node
+			%
+			%   SETVALUE(OBJ, VALUE, OPTIONAL) specifies if the value
+			%   is optional (missing values are skipped if true)
+			%
+			%   The value undergoes automatic type conversion according
+			%   to the JSON format requirements. Arrays can be forced to
+			%   encode as JSON arrays using the EncodeAsArray option.
+			%
+			%   Input arguments:
+			%   - VALUE: Value to encode
+			%   - OPTIONAL: Logical flag for optional values
 			arguments (Input)
 				this(1,1)		io.serialization.JsonEncoder
 				value
@@ -81,6 +168,26 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 	end
 
 	methods (Access = private)
+		% Internal method to encode a MATLAB value into a JSON-compatible format
+		%
+		% Syntax:
+		%   [value, shouldEncode] = encodeValue(encoder, value, optional)
+		%
+		% Parameters:
+		%   value - The MATLAB value to encode
+		%   optional - Logical indicating if the value can be missing
+		%
+		% Returns:
+		%   value - The encoded value in JSON-compatible format
+		%   shouldEncode - Logical indicating if the value should be included
+		%
+		% Description:
+		%   Handles type conversion of MATLAB values to JSON-compatible formats:
+		%   - Converts enums, datetime, duration to strings
+		%   - Processes structures and tables
+		%   - Handles cell arrays and objects
+		%   - Manages missing values according to options
+		%
 		function [value, shouldEncode] = encodeValue (this, value, optional)
 			if optional && all(ismissing(value(:)))
 				shouldEncode = false;
@@ -118,6 +225,23 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 			end
 		end
 
+		% Encodes a MATLAB structure array into a JSON array of objects
+		%
+		% Syntax:
+		%   evalue = encodeStructureArray(encoder, value)
+		%
+		% Parameters:
+		%   value - The structure array to encode
+		%
+		% Returns:
+		%   evalue - Cell array of encoded structures or single structure
+		%
+		% Description:
+		%   Converts a MATLAB structure array into a JSON-compatible format.
+		%   For scalar structures, returns a single object.
+		%   For structure arrays, returns a cell array of objects.
+		%   Each field is encoded recursively.
+		%
 		function evalue = encodeStructureArray (this, value)
 			evalue = cell(1, numel(value));
 			fn = fieldnames(value);
@@ -141,6 +265,20 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 			child.data = struct;
 		end
 
+		% Encodes a property of an object into the JSON structure
+		%
+		% Syntax:
+		%   encodeObjectProperty(encoder, property, value)
+		%
+		% Parameters:
+		%   property - Property metadata (containing serialization settings)
+		%   value - The value to encode
+		%
+		% Description:
+		%   Internal method that handles the encoding of individual object properties.
+		%   Respects the property's serialization settings, including optional status
+		%   and array encoding preferences.
+		%
 		function encodeObjectProperty (this, property, value)
 			[value, shouldEncode] = encodeValue(this, value, property.Optional);
 			if shouldEncode
@@ -158,13 +296,31 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 				try
 					this = array2dict(this, dictKey);
 				catch
-					error('io:serialize:dict', "Failed to create dictionary with key '%s' from object(s) of class '%s'.", dictionaryKey, classTree(end).Name);
+					error('io:serialize:dict', "Failed to create dictionary with key '%s' from object(s) of class '%s'.", dictKey, classTree(end).Name);
 				end
 			end
 		end
 	end
 
 	methods (Access = private)
+		% Converts an array of objects into a dictionary format
+		%
+		% Syntax:
+		%   encoder = array2dict(encoder, dictionaryKey)
+		%
+		% Parameters:
+		%   dictionaryKey - The field name to use as dictionary key
+		%
+		% Returns:
+		%   encoder - Modified encoder with dictionary format
+		%
+		% Description:
+		%   Converts an array of encoded objects into a dictionary where
+		%   each object is indexed by the value of the specified key.
+		%   The key field is removed from the objects after conversion.
+		%   Throws an error if the key is not a scalar string or if
+		%   the conversion fails.
+		%
 		function this = array2dict(this, dictionaryKey)
 			value = {this.data};
 			name = cellfun(@(n)n.(dictionaryKey), value, UniformOutput=false);

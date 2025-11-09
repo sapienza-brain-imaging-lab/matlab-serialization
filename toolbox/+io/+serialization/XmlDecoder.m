@@ -1,9 +1,38 @@
 classdef (Sealed) XmlDecoder < io.serialization.Decoder
+	%XMLDECODER XML document decoder class
+	%   XMLDECODER handles deserialization of XML documents into MATLAB objects and
+	%   data structures. It provides methods for navigating XML trees and extracting
+	%   values from elements, attributes, and text nodes.
+	%
+	%   XMLDECODER Properties:
+	%      Name          - Tag name of current XML node
+	%      Attributes    - Names of attributes in current node
+	%      HasTextValue  - Whether node has non-empty text content
+	%      Children      - Array of child nodes
+	%
+	%   XMLDECODER Methods:
+	%      decode         - Create decoder from XML string or file
+	%      getTextValue   - Get node text content
+	%      getAttribute   - Get attribute value
+	%      getChildren    - Get child nodes by tag name
+	%      getChildValue  - Get value of child node
+	%      table          - Convert nodes to summary table
+	%
+	%   Example:
+	%      % Create decoder from XML file
+	%      decoder = io.serialization.XmlDecoder.decode('data.xml');
+	%      % Get value of 'price' attribute
+	%      price = decoder.getAttribute('price', DataType='double');
+	%      % Get text from all 'item' children
+	%      items = decoder.getChildren('item');
+	%      texts = items.getTextValue();
+	%
+	%   See also IO.SERIALIZATION.DECODER, IO.SERIALIZATION.XMLENCODINGOPTIONS
 	properties (GetAccess = public, SetAccess = private, Dependent)
-		Name
-		Attributes
-		HasTextValue
-		Children
+		Name            % Tag name of current node
+		Attributes      % Names of node attributes
+		HasTextValue    % True if node has text content
+		Children        % Array of child nodes
 	end
 
 	properties (Access = private, Transient)
@@ -16,6 +45,34 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 
 	methods (Access = public, Static)
 		function this = decode (text, options)
+			% Create a new decoder from XML text or file
+			%
+			% Syntax:
+			%   decoder = XmlDecoder.decode(text)
+			%   decoder = XmlDecoder.decode(text, options)
+			%
+			% Parameters:
+			%   text - XML content as string or path to XML file
+			%   options - Optional XmlDecodingOptions object with settings
+			%
+			% Returns:
+			%   decoder - A new XmlDecoder instance initialized with the XML content
+			%
+			% Description:
+			%   Creates a new XmlDecoder instance by parsing the provided XML content.
+			%   The text parameter can be either XML content as a string or a path to
+			%   an XML file. The method automatically determines if the input is file
+			%   path or content based on the options.
+			%
+			%DECODE Create XML decoder from string or file
+			%   DECODER = XMLDECODER.DECODE(TEXT) creates decoder from XML text
+			%   DECODER = XMLDECODER.DECODE(TEXT, OPTIONS) uses custom decoding options
+			%
+			%   TEXT can be either XML content as a string or a path to an XML file.
+			%   OPTIONS is an optional XmlDecodingOptions object for customization.
+			%
+			%   See also IO.SERIALIZATION.XMLDECODINGOPTIONS
+			%
 			arguments
 				text(1,1)		string
 				options(1,1)	io.serialization.XmlDecodingOptions = io.serialization.XmlDecodingOptions
@@ -23,15 +80,19 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 
 			parser = matlab.io.xml.dom.Parser;
 			parser.Configuration.Comments = false;
-			if isfile(text)
-				options.FileName = io.abspath(text);
-				options.ReferenceFolder = fileparts(options.FileName);
-				document = parseFile(parser, options.FileName);
-			else
-				options.FileName = missing;
+			parser.Configuration.AllowDoctype = true;
+			parser.Configuration.LoadExternalDTD = false;
+			options = io.serialization.Decoder.setFileOptions(options, text);
+			if ismissing(options.FileName)
 				document = parseString(parser, text);
+			else
+				document = parseFile(parser, options.FileName);
 			end
-			this = io.serialization.XmlDecoder(getDocumentElement(document), options);
+			root = getDocumentElement(document);
+			if strlength(options.RootName) > 0 && root.TagName ~= options.RootName
+				error('Root tag of this XML document is "%s", but should be "%s".', root.TagName, options.RootName);
+			end
+			this = io.serialization.XmlDecoder(root, options);
 		end
 	end
 
@@ -67,24 +128,33 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			attributes = this.attributeNames;
 		end
 
-		function value = getAttributeValue (this, name, dataType)
+		function value = getAttribute (this, name, arg)
 			arguments
-				this(:,1)		io.serialization.XmlDecoder
-				name(1,:)		string {mustBeNonzeroLengthText}
-				dataType(1,1)	string = string(missing)
+				this(:,1)				io.serialization.XmlDecoder
+				name(1,:)				string {mustBeNonzeroLengthText}
+				arg.DataType(1,1)		string = string(missing)
+				arg.DefaultValue(1,1)
 			end
 
 			arrayfun(@(n)cacheAttributes(n), this);
-			value = repmat(string(missing), length(this), length(name));
+			hasDefaultValue = isfield(arg, 'DefaultValue');
+			if hasDefaultValue
+				value = repmat(arg.DefaultValue, length(this), length(name));
+			else
+				value = repmat(string(missing), length(this), length(name));
+			end
+			if isempty(this), return; end
 			for i=1:length(this)
 				[ex,idx] = ismember(name, this(i).attributeNames);
 				value(i,ex) = this(i).attributeValues(idx(ex));
 			end
-			[value, valid] = convertTextElement(value, dataType);
-			j = find(~valid, 1);
-			if ~isempty(j)
-				[n,a] = ind2sub(size(value), j);
-				error('io:xmlnode:invalidconversion', 'Cannot convert attribute "%s" of node "%s" to a %s.', name(a), this(n).Name, dataType);
+			[value, valid] = convertTextElement(value, arg.DataType);
+			if ~all(valid) && ~hasDefaultValue
+				j = find(~valid, 1);
+				if ~isempty(j)
+					[n,a] = ind2sub(size(value), j);
+					error('io:xmlnode:invalidconversion', 'Cannot convert attribute "%s" of node "%s" to a %s.', name(a), this(n).Name, arg.DataType);
+				end
 			end
 		end
 
@@ -94,6 +164,18 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 		end
 
 		function value = getTextValue (this, dataType)
+			%GETTEXTVALUE Get node text content
+			%   VALUE = GETTEXTVALUE(DECODER) returns text content as string
+			%   VALUE = GETTEXTVALUE(DECODER, DATATYPE) converts text to specified type
+			%
+			%   Supported DATATYPE values:
+			%   'int8','uint8','int16','uint16','int32','uint32','int64','uint64',
+			%   'single','double','string','logical','datetime','duration'
+			%
+			%   For array decoders, returns an array of values. Empty or missing text
+			%   returns missing. Throws error if type conversion fails.
+			%
+			%   See also GETATTRIBUTEVALUE
 			arguments
 				this(:,1)		io.serialization.XmlDecoder
 				dataType(1,1)	string = string(missing)
@@ -101,6 +183,7 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 
 			arrayfun(@(n)cacheTextValue(n), this);
 			value = [this.textValue];
+			if isempty(this), return; end
 			[value, valid] = convertTextElement(value, dataType);
 			j = find(~valid, 1);
 			if ~isempty(j)
@@ -114,6 +197,20 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 		end
 
 		function children = getChildren (this, name, constraint)
+			%GETCHILDREN Get child nodes by tag name
+			%   CHILDREN = GETCHILDREN(DECODER, NAME) gets children with tag NAME
+			%   CHILDREN = GETCHILDREN(DECODER, NAME, CONSTRAINT) adds constraints
+			%
+			%   CONSTRAINT can be:
+			%   'none'          - No constraints (default)
+			%   'nonempty'      - At least one child required
+			%   'scalar'        - Exactly one child required
+			%   'scalarOrEmpty' - Zero or one child allowed
+			%
+			%   Returns array of XmlDecoder objects. Throws error if constraint fails.
+			%
+			%   See also GETCHILDVALUE
+			%
 			arguments
 				this(1,:)		io.serialization.XmlDecoder
 				name(1,1)		string {mustBeNonzeroLengthText}
@@ -132,19 +229,42 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			end
 		end
 
-		function value = getChildValue (this, name, dataType)
+		function value = getChildValue (this, name, arg)
+			%GETCHILDVALUE Get value from child node
+			%   VALUE = GETCHILDVALUE(DECODER, NAME) gets value from child with NAME
+			%   VALUE = GETCHILDVALUE(DECODER, NAME, DATATYPE) converts to DATATYPE
+			%
+			%   For simple nodes, returns text content. For complex nodes, returns
+			%   structure with attributes and children. Returns missing if no child found.
+			%
+			%   See also GETCHILDREN, GETTEXTVALUE
+			%
 			arguments
 				this(1,:)		io.serialization.XmlDecoder
 				name(1,1)		string {mustBeNonzeroLengthText}
-				dataType		= string.empty
+				arg.DataType	string {mustBeScalarOrEmpty} = string.empty
 			end
 
-			child = this.Children;
-			child = child(string([child.Name]) == name);
-			value = getValue(child, dataType);
+			child = [this.Children];
+			if ~isempty(child)
+				child = child(string([child.Name]) == name);
+			end
+			if isempty(child)
+				value = [];
+			else
+				value = getValue(child, arg.DataType);
+			end
 		end
 
 		function T = table (this)
+			%TABLE Convert node array to summary table
+			%   T = TABLE(DECODER) creates a table summarizing the properties of nodes
+			%   in the decoder array. The table has the following columns:
+			%   - Name: Tag name of each node
+			%   - Children: Number of child nodes
+			%   - Attributes: Number of attributes
+			%   - HasTextValue: Whether node has text content
+			%
 			Name = [this.Name]'; %#ok<PROP>
 			Attributes = arrayfun(@(n)length(n.Attributes), this)'; %#ok<PROP>
 			HasTextValue = [this.HasTextValue]'; %#ok<PROP>
@@ -273,7 +393,7 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			elseif property.SerializationMode == "attribute"
 				cacheAttributes(this);
 				if any(this.attributeNames == property.SerializedName)
-					value = getAttributeValue(this, property.SerializedName, property.DataType);
+					value = getAttribute(this, property.SerializedName, DataType=property.DataType);
 				else
 					found = false;
 				end
@@ -299,6 +419,18 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 		end
 
 		function value = decodeValue (this, dataType)
+			%DECODEVALUE Convert node content to specified type
+			%   VALUE = DECODEVALUE(DECODER, DATATYPE) converts the node content to the
+			%   specified DATATYPE. Supported types include:
+			%   - Numeric: int8-uint64, single, double
+			%   - Basic: string, logical, datetime, duration
+			%   - Complex: cell, struct, table
+			%   - Custom object classes
+			%
+			%   For numeric types, converts text to numbers. For complex types,
+			%   builds structures from the node hierarchy. For custom objects,
+			%   uses their deserialization logic.
+			%
 			if any(dataType == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
 				value = getTextValue(this, "number");
 				if dataType ~= "double"
@@ -331,6 +463,25 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 end
 
 function [value, valid] = convertTextElement (value, dataType)
+	% Convert text values to specified data type
+	%
+	% Syntax:
+	%   [value, valid] = convertTextElement(value, dataType)
+	%
+	% Parameters:
+	%   value - Text value(s) to convert
+	%   dataType - Target type for conversion
+	%
+	% Returns:
+	%   value - Converted value(s)
+	%   valid - Logical array indicating successful conversions
+	%
+	% Description:
+	%   Helper function that converts text values to specified data types.
+	%   Handles numeric types, basic types (logical, datetime, etc.),
+	%   and validates the conversion results.
+	%   Used internally by getTextValue and getAttribute.
+	%
 	if any(dataType == ["int8","uint8","int16","uint16","int32","uint32","int64","uint64","single","double"])
 		[value, valid] = convertValue(value, "number");
 		if dataType ~= "double"

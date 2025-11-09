@@ -39,8 +39,14 @@ classdef SerializationTest < matlab.unittest.TestCase
 				M2 = io.jsondecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M2, M);
 
+				M2 = jsondecode(ni.dcm.Model.empty, str);
+				testCase.verifyEqual(M2, M);
+
 				str = xmlencode(M, PrettyPrint=true)
 				M2 = xmldecode(str, 'ni.dcm.Model');
+				testCase.verifyEqual(M2, M);
+
+				M2 = xmldecode(ni.dcm.Model.empty, str);
 				testCase.verifyEqual(M2, M);
 			end
 		end

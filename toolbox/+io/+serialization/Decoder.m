@@ -1,28 +1,87 @@
 classdef Decoder < io.serializer
-	% API
-	%
-	% Class: this = afterDecoding (this, decoder)
-	% Class constructor: this = construct (decoder)
-	% mixin.serializable: this = decodeObject (this, decoder)
-	% Property: value = decoder (value, options)
+%DECODER Abstract base class for deserialization operations
+%   This abstract class provides the foundation for converting serialized
+%   data (JSON, XML) back into MATLAB objects. It handles the decoding
+%   process, property management, and object construction.
+%
+%   Key features:
+%   - Automatic type conversion
+%   - Support for custom object construction
+%   - Property validation and optional properties
+%   - Post-decoding hooks for custom processing
+%   - Support for object reloading
+%
+%   This class is extended by:
+%   - io.serialization.JsonDecoder
+%   - io.serialization.XmlDecoder
+%
+%   See also IO.SERIALIZATION.JSONDECODER, IO.SERIALIZATION.XMLDECODER
 
-	properties (Access = ?mixin.serializable, Transient)
+	properties (GetAccess = ?mixin.serializable, SetAccess = private, Transient)
+		%CLASSNAME Name of the class being decoded
+		ClassName(1,1)		string = missing
+	end
+
+	properties (GetAccess = ?mixin.serializable, SetAccess = ?mixin.serializable, Transient)
+		%PROPERTIES Structure containing decoded property values
+		%   Fields match the serialized names of properties
 		Properties(1,1)		struct
 	end
 
 	properties (Access = private, Transient)
+		%CLASSTREE Metadata for class hierarchy being decoded
 		classTree		io.serialization.Class
+		%PROPERTY Metadata for properties being decoded
 		property		io.serialization.Property
+	end
+
+	methods (Access = protected, Static)
+		function options = setFileOptions (options, fileName)
+			%SETFILEOPTIONS Configure options for file-based decoding
+			%   OPTIONS = SETFILEOPTIONS(OPTIONS, FILENAME) updates the
+			%   decoding options with file-related settings
+			%
+			%   Input arguments:
+			%   - OPTIONS: DecodingOptions object to update
+			%   - FILENAME: Path to the file to decode
+			%
+			%   Output arguments:
+			%   - OPTIONS: Updated options with file settings
+			arguments
+				options(1,1)	io.serialization.DecodingOptions
+				fileName(1,1)	string
+			end
+
+			if isfile(fileName)
+				options.FileName = io.abspath(fileName);
+				options.ReferenceFolder = fileparts(options.FileName);
+			else
+				options.FileName = string(missing);
+			end
+		end
 	end
 
 	methods (Access = public, Sealed)
 		function value = getValue (this, dataType)
+			%GETVALUE Get decoded value with optional type conversion
+			%   VALUE = GETVALUE(OBJ) decodes the current node with automatic
+			%   type inference
+			%
+			%   VALUE = GETVALUE(OBJ, DATATYPE) decodes the current node and
+			%   converts it to the specified type
+			%
+			%   Input arguments:
+			%   - DATATYPE: Optional target type (string or object template)
+			%
+			%   Output arguments:
+			%   - VALUE: Decoded and converted value
 			arguments
 				this(1,:)		io.serialization.Decoder
 				dataType		= string.empty
 			end
 
-			if isstring(dataType)
+			if ischar(dataType) || iscellstr(dataType) || isstring(dataType)
+				dataType = string(dataType);
 				mustBeScalarOrEmpty(dataType);
 				if isempty(dataType)
 					dataType = string(missing);
@@ -30,18 +89,34 @@ classdef Decoder < io.serializer
 				value = decodeValue(this, dataType);
 			else
 				assert(isobject(dataType), 'Invalid data type.');
-				value = reloadObjectArray(this, dataType);
+				if isempty(dataType)
+					value = decodeValue(this, string(class(dataType)));
+				else
+					value = reloadObjectArray(this, dataType);
+				end
 			end
 		end
 	end
 
 	methods (Access = protected, Sealed)
 		function target = decodeObjectArray (this, className)
+			%DECODEOBJECTARRAY Decode an array of objects
+			%   ARRAY = DECODEOBJECTARRAY(OBJ, CLASSNAME) decodes multiple
+			%   objects into an array of the specified class
+			%
+			%   Input arguments:
+			%   - CLASSNAME: Name of the target class
+			%
+			%   Output arguments:
+			%   - ARRAY: Array of decoded objects
+			%
+			%   The method handles both serializable and non-serializable
+			%   classes, constructing and populating each object correctly.
 			[classInfo, props] = getClass(this, className);
 			this = beforeDecodingObjectArray(this, classInfo);
 			if isempty(this)
 				if classInfo(end).Serializable
-					target = mixin.serializable.mainConstructingEntryPoint(this, classInfo(end).Name);
+					target = mixin.serializable.mainEmptyEntryPoint(classInfo(end).Name);
 				else
 					target = feval(className + ".empty");
 				end
@@ -78,17 +153,18 @@ classdef Decoder < io.serializer
 		function target = constructScalarObject (this)
 			decodeProperties(this);
 			if this.classTree(end).Serializable
-				target = mixin.serializable.mainConstructingEntryPoint(this, this.classTree(end).Name);
+				target = mixin.serializable.mainConstructingEntryPoint(this);
 			else
 				target = callConstructor(this);
 			end
-			if ~strcmp(class(target), this.classTree(end).Name)
+			if ~strcmp(class(target), this.ClassName)
 				[this.classTree, this.property] = getClass(this, class(target));
 				decodeProperties(this);
 			end
 		end
-
+		
 		function decodeProperties (this)
+			this.ClassName = this.classTree(end).Name;
 			this.Properties = struct;
 			for i=1:length(this.property)
 				prop = this.property(i);
@@ -99,24 +175,8 @@ classdef Decoder < io.serializer
 					end
 					this.Properties.(prop.SerializedName) = value;
 				elseif ~prop.Optional
-					error('io:decoder:noprop', "Property '%s' not found in object of class '%s'.", prop.SerializedName, this.classTree(end).Name);
+					error('io:decoder:noprop', "Property '%s' not found in object of class '%s'.", prop.SerializedName, this.ClassName);
 				end
-			end
-		end
-	end
-
-	methods (Access = ?mixin.serializable, Sealed)
-		function target = callConstructor (this, varargin)
-			constructed = false;
-			for i=length(this.classTree):-1:1
-				if ~isempty(this.classTree(i).Constructor)
-					target = feval(this.classTree(i).Constructor, this);
-					constructed = true;
-					break;
-				end
-			end
-			if ~constructed
-				target = feval(this.classTree(end).Name, varargin{:});
 			end
 		end
 	end
@@ -130,6 +190,7 @@ classdef Decoder < io.serializer
 			end
 			this.classTree(:) = [];
 			this.property(:) = [];
+			this.ClassName = missing;
 			this.Properties = struct;
 		end
 	end
@@ -148,11 +209,34 @@ classdef Decoder < io.serializer
 				end
 			end
 		end
+
+		function target = callConstructor (this, arg)
+			arguments
+				this(1,1)	io.serialization.Decoder
+			end
+
+			arguments (Repeating)
+				arg
+			end
+
+			target = feval(this.ClassName, arg{:});
+		end
 	end
 
 	methods (Access = protected, Abstract)
+		%BEFOREDECODINGOBJECTARRAY Prepare for array decoding
+		%   Must be implemented by concrete decoder classes to handle
+		%   format-specific array preparation
 		this = beforeDecodingObjectArray (this, classInfo)
+
+		%DECODEPROPERTY Decode a single property
+		%   Must be implemented by concrete decoder classes to extract
+		%   property values from the serialized format
 		[value, found] = decodeProperty(this, property)
+
+		%DECODEVALUE Convert value to specified type
+		%   Must be implemented by concrete decoder classes to handle
+		%   format-specific type conversion
 		value = decodeValue (this, dataType)
 	end
 end

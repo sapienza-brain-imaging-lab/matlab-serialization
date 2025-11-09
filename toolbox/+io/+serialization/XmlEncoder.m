@@ -1,6 +1,14 @@
+% XML serialization encoder class
+%   The XmlEncoder class handles the serialization of MATLAB objects, arrays, and data
+%   structures to XML format. It provides methods for encoding data as XML elements,
+%   attributes, and text content while maintaining a consistent document structure.
+%
+% Properties:
+%   document - A matlab.io.xml.dom.Document representing the XML document (private, dependent)
+%
 classdef (Sealed) XmlEncoder < io.serialization.Encoder
 	properties (Access = private, Dependent)
-		document		matlab.io.xml.dom.Document
+		document		matlab.io.xml.dom.Document % The XML document being constructed
 	end
 
 	properties (GetAccess = private, Transient)
@@ -10,12 +18,29 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 	end
 
 	methods (Access = public, Static)
-		function encoder = encode (data, options)
+        % Creates a new XML encoder and encodes the input data
+        %
+        % Syntax:
+        %   encoder = XmlEncoder.encode(data)
+        %   encoder = XmlEncoder.encode(data, fileName)
+        %   encoder = XmlEncoder.encode(data, fileName, options)
+        %
+        % Parameters:
+        %   data - The data to encode (can be an object, structure, array, etc.)
+        %   fileName - Optional string specifying output file name
+        %   options - Optional XmlEncodingOptions object with encoding settings
+        %
+        % Returns:
+        %   encoder - The configured XmlEncoder instance ready for writing
+        %
+		function encoder = encode (data, fileName, options)
 			arguments
 				data
-				options(1,1) io.serialization.XmlEncodingOptions = io.serialization.XmlEncodingOptions
+				fileName(1,1)	string = missing
+				options(1,1)	io.serialization.XmlEncodingOptions = io.serialization.XmlEncodingOptions
 			end
 
+			options = io.serialization.Encoder.setFileOptions(options, fileName);
 			rootName = options.RootName;
 			arrayElementName = options.ArrayElementName;
 			hasArrayElementName = strlength(arrayElementName) > 0;
@@ -70,24 +95,52 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 	end
 
 	methods (Access = public)
-		function [varargout] = write (this, fileName)
+        % Writes the encoded XML data to a file or returns it as a string
+        %
+        % Syntax:
+        %   write(encoder)
+        %   str = write(encoder)
+        %
+        % Description:
+        %   Writes the encoded XML data to the specified file (if fileName was provided)
+        %   and/or returns the XML as a string. If fileName was provided and no output
+        %   argument is requested, the XML is only written to the file.
+        %
+        % Returns:
+        %   str - Optional string containing the XML data if requested
+        %
+		function [varargout] = write (this)
 			arguments
 				this(1,1)		io.serialization.XmlEncoder
-				fileName(1,1)	string = string(missing)
 			end
 
 			writer = matlab.io.xml.dom.DOMWriter();
 			writer.Configuration.FormatPrettyPrint = this.Options.PrettyPrint;
 			doc = this.document;
-			hasFilename = strlength(fileName) > 0;
+			hasFilename = strlength(this.Options.FileName) > 0;
 			if hasFilename
-				writeToFile(writer, doc, fileName, this.Options.Encoding);
+				writeToFile(writer, doc, this.Options.FileName, this.Options.Encoding);
 			end
 			if nargout || ~hasFilename
 				varargout{1} = writeToString(writer, doc);
 			end
 		end
 
+        % Sets the text content of the current XML node
+        %
+        % Syntax:
+        %   setText(encoder, value)
+        %   setText(encoder, value, optional)
+        %
+        % Parameters:
+        %   value - The scalar primitive value to set as text content
+        %   optional - Optional logical indicating if the value can be missing
+        %
+        % Description:
+        %   Sets the text content of the current XML node. The value must be a scalar
+        %   primitive type (number, string, etc). If optional is true and the value
+        %   is missing, no text content is set.
+        %
 		function setText (this, value, optional)
 			arguments
 				this(1,1)		io.serialization.XmlEncoder
@@ -104,6 +157,22 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			end
 		end
 
+        % Sets an attribute on the current XML node
+        %
+        % Syntax:
+        %   setAttribute(encoder, name, value)
+        %   setAttribute(encoder, name, value, optional)
+        %
+        % Parameters:
+        %   name - The attribute name (must be a valid variable name)
+        %   value - The scalar primitive value to set as the attribute value
+        %   optional - Optional logical indicating if the attribute can be missing
+        %
+        % Description:
+        %   Sets an attribute on the current XML node. The value must be a scalar
+        %   primitive type. If optional is true and the value is missing, no
+        %   attribute is set.
+        %
 		function setAttribute (this, name, value, optional)
 			arguments
 				this(1,1)		io.serialization.XmlEncoder
@@ -121,6 +190,23 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			end
 		end
 
+        % Adds a child node to the current XML node
+        %
+        % Syntax:
+        %   addChild(encoder, name, value)
+        %   addChild(encoder, name, value, optional)
+        %
+        % Parameters:
+        %   name - The name for the child node (must be a valid variable name)
+        %   value - The value to encode (can be primitive, structure, cell, or object)
+        %   optional - Optional logical indicating if the child can be omitted if missing
+        %
+        % Description:
+        %   Adds a child node to the current XML node with the specified name and value.
+        %   The value can be a primitive type, structure, cell array, or object. For arrays,
+        %   multiple child nodes will be created. If optional is true and the value is
+        %   missing or empty, no child is added.
+        %
 		function addChild (this, name, value, optional)
 			arguments
 				this(1,1)		io.serialization.XmlEncoder
@@ -151,6 +237,22 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			end
 		end
 
+        % Sets the value of the current XML node
+        %
+        % Syntax:
+        %   setValue(encoder, value)
+        %   setValue(encoder, value, optional)
+        %
+        % Parameters:
+        %   value - The value to encode (must be scalar)
+        %   optional - Optional logical indicating if the value can be missing
+        %
+        % Description:
+        %   Sets the value of the current XML node. For primitive values, sets the text
+        %   content. For structures, encodes the fields as child elements or attributes.
+        %   For objects, uses their serialization settings. The value must be scalar.
+        %   If optional is true and the value is missing, no value is set.
+        %
 		function setValue (this, value, optional)
 			arguments (Input)
 				this(1,1)		io.serialization.XmlEncoder
@@ -182,7 +284,7 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 				if S.textContent(i)
 					setText(this, value.(S.fieldNames{i}));
 				elseif S.attribute(i)
-					setAttribute(this, S.nodeNames{i}, value.(S.fieldNames{i}));
+					setAttribute(this, S.attributeNames{i}, value.(S.fieldNames{i}));
 				else
 					addChild(this, S.nodeNames{i}, value.(S.fieldNames{i}), false);
 				end

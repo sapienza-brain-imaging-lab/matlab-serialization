@@ -1,15 +1,47 @@
-classdef JsonEncodingOptions
+%JSONENCODINGOPTIONS Configuration options for JSON encoding
+%   This class defines the options that control how MATLAB objects are
+%   serialized to JSON format. It extends the base EncodingOptions class
+%   with JSON-specific settings.
+%
+%   Properties:
+%     EncodeAsArray - If true, forces encoding as JSON array even for single
+%                     objects. Default is false.
+%     ConvertInfAndNaN - If true, converts Inf and NaN to valid JSON values.
+%                        Default is true.
+%
+%   Example:
+%      % Create options with custom settings
+%      opts = JsonEncodingOptions('EncodeAsArray', true, ...
+%                                'ConvertInfAndNaN', false);
+%      % Use options in jsonencode
+%      json = jsonencode(obj, 'Options', opts);
+%
+%   See also IO.SERIALIZATION.ENCODINGOPTIONS, JSONENCODE
+classdef JsonEncodingOptions < io.serialization.EncodingOptions
 	properties (Access = public)
-		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
-		MissingString(1,1)		string = missing
+		%ENCODEASARRAY Force encoding as JSON array
+		%   If true, forces encoding as JSON array even for single objects
 		EncodeAsArray(1,1)		logical = false
-		Encoding(1,1)			string = "UTF-8"
-		PrettyPrint(1,1)		logical = false
+
+		%CONVERTINFANDNAN Convert Inf/NaN to valid JSON
+		%   If true, converts Inf and NaN values to strings that can be
+		%   correctly decoded back. If false, they will be encoded as null
 		ConvertInfAndNaN(1,1)	logical = true
 	end
 
 	methods
 		function this = JsonEncodingOptions (options)
+			%JSONENCODINGOPTIONS Construct JSON encoding options
+			%   OPTS = JSONENCODINGOPTIONS() creates options with default values
+			%
+			%   OPTS = JSONENCODINGOPTIONS('Name',Value,...) creates options
+			%   with the specified name-value pair settings
+			%
+			%   Input arguments:
+			%   - Name-value pairs for any property of the class
+			%
+			%   Output arguments:
+			%   - OPTS: Configured JsonEncodingOptions object
 			arguments
 				options.?io.serialization.JsonEncodingOptions
 			end

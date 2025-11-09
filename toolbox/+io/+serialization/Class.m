@@ -1,22 +1,69 @@
 classdef Class < handle
+	%CLASS Class metadata manager for serialization
+	%   This class analyzes and manages metadata for MATLAB classes that need
+	%   to be serialized. It handles class hierarchy, property discovery,
+	%   customization hooks, and serialization configuration.
+	%
+	%   Key features:
+	%   - Class hierarchy analysis and tracking
+	%   - Property discovery and configuration
+	%   - Serialization hooks (before/after)
+	%   - Custom property addition
+	%   - Dictionary-based serialization
+	%   - Root node naming for XML
+	%
+	%   The class supports several customization mechanisms through class constants:
+	%   - serializableProperties: List of properties to serialize
+	%   - serializeDependentProperties: Control dependent property serialization
+	%   - optionalProperties: List of optional properties
+	%   - customizeEncoding: Hook for custom serialization setup
+	%
+	%   Example:
+	%      % Get metadata for a class
+	%      meta = io.serialization.Class.find('mypackage.MyClass');
+	%      % Add a custom property
+	%      meta.addProperty('customProp', 'ClassName', 'double', ...
+	%                      'Optional', true);
+	%
+	%   See also IO.SERIALIZATION.PROPERTY, MIXIN.SERIALIZABLE
+
 	properties (GetAccess = public, SetAccess = immutable, Transient)
+		%NAME Fully qualified name of the class
 		Name(1,1)			string
 	end
 
 	properties (GetAccess = public, SetAccess = private, Transient)
+		%PROPERTYLIST List of properties to be serialized
+		%   Array of Property objects describing serializable properties
 		PropertyList(:,1)	io.serialization.Property
 	end
 
 	properties (GetAccess = public, SetAccess = public, Transient)
-		Constructor			{mustBeFunction} = []
+		%BEFOREENCODING Function to call before encoding
+		%   Optional function to preprocess object before serialization
 		BeforeEncoding		{mustBeFunction} = []
+
+		%AFTERDECODING Function to call after decoding
+		%   Optional function to postprocess object after deserialization
 		AfterDecoding		{mustBeFunction} = []
+
+		%DICTIONARYKEY Key field for dictionary-style serialization
+		%   When set, arrays are serialized as dictionaries with this field
+		%   as the key
 		DictionaryKey(1,1)	string = missing
+
+		%ROOTNAME Name to use for root XML element
+		%   Custom name for the root element when serializing to XML
 		RootName(1,1)		string = missing
 	end
 
 	properties (GetAccess = public, SetAccess = immutable, Transient)
+		%CLASSTREE Array of class names in inheritance hierarchy
+		%   Ordered list of superclass names, excluding MATLAB built-ins
 		ClassTree(:,1)		string
+
+		%SERIALIZABLE Whether class inherits from mixin.serializable
+		%   True if this class or any superclass inherits from the mixin
 		Serializable(1,1)	logical = false
 	end
 
@@ -26,12 +73,29 @@ classdef Class < handle
 
 	methods (Static, Access = public)
 		function reset
+			%RESET Clear the class metadata cache
+			%   RESET() clears all cached class metadata, forcing
+			%   re-analysis of classes on next use. This can be useful
+			%   when class definitions have changed.
 			classDictionary();
 		end
 	end
 
 	methods (Static, Access = {?io.serializer, ?io.serialization.Property})
 		function classTree = find (className)
+			%FIND Get or create class metadata
+			%   META = FIND(CLASSNAME) returns metadata for the specified
+			%   class. If the metadata doesn't exist in cache, it is
+			%   created and cached for future use.
+			%
+			%   For class hierarchies, returns an array of Class objects,
+			%   one for each class in the inheritance chain.
+			%
+			%   Input arguments:
+			%   - CLASSNAME: Name of the class to analyze
+			%
+			%   Output arguments:
+			%   - META: Array of Class objects for class hierarchy
 			arguments
 				className(1,:)	string
 			end
@@ -123,6 +187,24 @@ classdef Class < handle
 		end
 
 		function addProperty (this, propertyName, arg)
+			%ADDPROPERTY Add a custom property for serialization
+			%   ADDPROPERTY(OBJ, NAME, OPTIONS) adds a new property to be
+			%   included in serialization, even if it's not a real property
+			%   of the class.
+			%
+			%   This is useful for adding computed or virtual properties
+			%   that should be included in the serialized output.
+			%
+			%   Input arguments:
+			%   - NAME: Name for the new property
+			%   - OPTIONS: Name-value pairs for property configuration:
+			%     - ClassName: Data type of the property
+			%     - Encoder: Function to generate property value
+			%     - Decoder: Function to restore property value
+			%     - SerializationMode: 'node', 'attribute', or 'text'
+			%     - Optional: Whether property can be omitted
+			%     - DefaultValue: Value when property is missing
+			%     - SaveIfDefault: Whether to save default values
 			arguments
 				this(1,1)						io.serialization.Class
 				propertyName(1,1)				string {mustBeValidVariableName}
@@ -144,6 +226,19 @@ classdef Class < handle
 		end
 
 		function properties = enabledProperties (this)
+			%ENABLEDPROPERTIES Get list of enabled properties
+			%   PROPS = ENABLEDPROPERTIES(OBJ) returns an array of Property
+			%   objects for all enabled properties, resolving conflicts
+			%   when multiple classes define properties with the same
+			%   serialized name.
+			%
+			%   The method:
+			%   1. Concatenates properties from all classes
+			%   2. Removes disabled properties
+			%   3. Resolves name conflicts (last definition wins)
+			%
+			%   Output arguments:
+			%   - PROPS: Array of enabled Property objects
 			properties = cat(1, this.PropertyList);
 			properties(~[properties.Enabled]) = [];
 			if isempty(properties), return; end
@@ -153,6 +248,19 @@ classdef Class < handle
 		end
 
 		function sortProperties (this, order)
+			%SORTPROPERTIES Reorder properties for serialization
+			%   SORTPROPERTIES(OBJ, ORDER) reorders the properties according
+			%   to the specified order. The order can be specified as:
+			%   - Array of indices
+			%   - Array of property names (serialized names)
+			%
+			%   This affects the order in which properties appear in the
+			%   serialized output.
+			%
+			%   Input arguments:
+			%   - ORDER: Numeric indices or property names
+			%
+			%   Throws an error if the order specification is invalid
 			arguments
 				this(1,1)	io.serialization.Class
 				order(1,:)
@@ -204,6 +312,13 @@ classdef Class < handle
 end
 
 function s = classDictionary (className)
+	%CLASSDICTIONARY Manage the class metadata cache
+	%   The function maintains a persistent dictionary of class metadata
+	%   to avoid reanalyzing classes repeatedly.
+	%
+	%   S = CLASSDICTIONARY() resets the cache and returns empty
+	%   S = CLASSDICTIONARY(CLASSNAME) returns cached metadata for the
+	%   specified class, creating it if necessary
 	persistent dictionary
 	if isempty(dictionary) || nargin == 0
 		dictionary = configureDictionary("string", "cell");
@@ -220,6 +335,14 @@ function s = classDictionary (className)
 end
 
 function props = listInstanceProps (metaClass)
+	%LISTINSTANCEPROPS Get serializable instance properties
+	%   PROPS = LISTINSTANCEPROPS(METACLASS) returns an array of
+	%   property metadata for instance properties that can be serialized.
+	%
+	%   Properties are filtered to include only:
+	%   - Non-constant properties
+	%   - Non-transient properties
+	%   - Properties with appropriate access levels
 	props = metaClass.PropertyList;
 	if ~isempty(props)
 		props = props([props.DefiningClass] == metaClass & ~[props.Constant] & ~[props.Transient]);
@@ -311,6 +434,19 @@ function className = getPropertyClass (props)
 end
 
 function [classNames, serializable] = getClassTree (metaClass)
+	%GETCLASSTREE Analyze class inheritance hierarchy
+	%   [NAMES, SERIALIZABLE] = GETCLASSTREE(METACLASS) analyzes the
+	%   inheritance hierarchy of a class.
+	%
+	%   The function:
+	%   1. Follows all inheritance paths
+	%   2. Creates a directed graph of the hierarchy
+	%   3. Performs topological sort to get proper order
+	%   4. Checks for mixin.serializable in hierarchy
+	%
+	%   Output arguments:
+	%   - NAMES: Array of superclass names in proper order
+	%   - SERIALIZABLE: True if class inherits from mixin.serializable
 	[foundPaths, serializable] = followParents(metaClass, matlab.metadata.Class.empty, false);
 	if isempty(foundPaths)
 		classNames = {};

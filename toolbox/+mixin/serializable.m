@@ -1,6 +1,37 @@
+%SERIALIZABLE Mixin class for customizable object serialization
+%   This abstract mixin class provides methods for serializing and deserializing
+%   MATLAB objects to/from JSON and XML formats. Classes that inherit from this
+%   mixin can customize how their instances are serialized.
+%
+%   Example:
+%      classdef MyClass < mixin.serializable
+%         % ... class implementation ...
+%      end
+%
+%      obj = MyClass();
+%      jsonStr = jsonencode(obj);           % Serialize to JSON
+%      xmlStr = xmlencode(obj);             % Serialize to XML
+%      obj2 = jsondecode(MyClass(), jsonStr); % Deserialize from JSON
+%      obj3 = xmldecode(MyClass(), xmlStr);   % Deserialize from XML
+%
+%   See also XMLENCODE, XMLDECODE, JSONDECODE
 classdef (HandleCompatible, Abstract) serializable
 	methods (Access = public, Sealed)
 		function [varargout] = jsonencode (this, fileName, options)
+			%JSONENCODE Encode a MATLAB object into JSON format
+			%   STR = JSONENCODE(OBJ) encodes the object OBJ into a JSON string STR
+			%
+			%   JSONENCODE(OBJ, FILENAME) encodes the object and saves it to the specified file
+			%
+			%   STR = JSONENCODE(OBJ, FILENAME, OPTIONS) uses the specified options for encoding
+			%
+			%   Input arguments:
+			%   - OBJ: Object to encode (must inherit from mixin.serializable)
+			%   - FILENAME: Optional string specifying the output file
+			%   - OPTIONS: Optional name-value pairs for JsonEncodingOptions
+			%
+			%   Output arguments:
+			%   - STR: Encoded JSON string (if no filename is specified or nargout > 0)
 			arguments
 				this			mixin.serializable
 				fileName(1,1)	string = string(missing)
@@ -9,14 +40,27 @@ classdef (HandleCompatible, Abstract) serializable
 
 			options = namedargs2cell(options);
 			options = io.serialization.JsonEncodingOptions(options{:});
-			encoder = io.serialization.JsonEncoder.encode(this, options);
-			str = write(encoder, fileName);
-			if nargout || ~(strlength(fileName) > 0)
+			encoder = io.serialization.JsonEncoder.encode(this, fileName, options);
+			str = write(encoder);
+			if nargout || ~(strlength(encoder.Options.FileName) > 0)
 				varargout{1} = str;
 			end
 		end
 
 		function this = jsondecode (this, text, options)
+			%JSONDECODE Decode a JSON string into a MATLAB object
+			%   OBJ = JSONDECODE(TEMPLATE, TEXT) decodes the JSON string TEXT into an object
+			%   of the same class as TEMPLATE
+			%
+			%   OBJ = JSONDECODE(TEMPLATE, TEXT, OPTIONS) uses the specified options for decoding
+			%
+			%   Input arguments:
+			%   - TEMPLATE: Object template of the target class (must inherit from mixin.serializable)
+			%   - TEXT: JSON string to decode
+			%   - OPTIONS: Optional name-value pairs for JsonDecodingOptions
+			%
+			%   Output arguments:
+			%   - OBJ: Decoded object of the template's class
 			arguments
 				this		mixin.serializable
 				text(1,1)	string = string(missing)
@@ -30,6 +74,19 @@ classdef (HandleCompatible, Abstract) serializable
 		end
 
 		function this = xmldecode (this, text, options)
+			%XMLDECODE Decode an XML string into a MATLAB object
+			%   OBJ = XMLDECODE(TEMPLATE, TEXT) decodes the XML string TEXT into an object
+			%   of the same class as TEMPLATE
+			%
+			%   OBJ = XMLDECODE(TEMPLATE, TEXT, OPTIONS) uses the specified options for decoding
+			%
+			%   Input arguments:
+			%   - TEMPLATE: Object template of the target class (must inherit from mixin.serializable)
+			%   - TEXT: XML string to decode
+			%   - OPTIONS: Optional name-value pairs for XmlDecodingOptions
+			%
+			%   Output arguments:
+			%   - OBJ: Decoded object of the template's class
 			arguments
 				this		mixin.serializable
 				text(1,1)		string
@@ -51,27 +108,59 @@ classdef (HandleCompatible, Abstract) serializable
 
 	methods (Access = protected)
 		function encodeObject (this, encoder)
+			%ENCODEOBJECT Protected method for custom encoding behavior
+			%   This method can be overridden by subclasses to customize how
+			%   their instances are encoded. The default implementation uses
+			%   the standard encoding process.
+			%
+			%   Input arguments:
+			%   - this: Object being encoded
+			%   - encoder: Encoder instance (JsonEncoder or XmlEncoder)
 			encoder.encodeObject(this);
 		end
 	end
 
 	methods (Access = ?io.serialization.Decoder, Sealed, Hidden, Static)
-		function this = mainConstructingEntryPoint (decoder, className)
-			if isempty(decoder)
-				this = feval(className + ".emptyObject", className);
-			else
-				this = feval(className + ".constructObject", decoder);
-			end
+		function this = mainEmptyEntryPoint (className)
+			this = feval(className + ".emptyObject", className);
 		end
 	end
 
 	methods (Access = protected, Static)
 		function this = emptyObject (className)
+			%EMPTYOBJECT Create an empty instance of a class
+			%   OBJ = EMPTYOBJECT(CLASSNAME) creates an empty instance of the
+			%   specified class. This method can be overridden by subclasses to
+			%   customize empty object creation.
+			%
+			%   Input arguments:
+			%   - CLASSNAME: String containing the name of the class
+			%
+			%   Output arguments:
+			%   - OBJ: Empty instance of the specified class
 			this = feval(className + ".empty");
 		end
+	end
 
+	methods (Access = ?io.serialization.Decoder, Sealed, Hidden, Static)
+		function this = mainConstructingEntryPoint (decoder)
+			this = feval(decoder.ClassName + ".constructObject", decoder);
+		end
+	end
+
+	methods (Access = protected, Static)
 		function this = constructObject (decoder, varargin)
-			this = decoder.callConstructor(varargin{:});
+			%CONSTRUCTOBJECT Create a new instance during deserialization
+			%   OBJ = CONSTRUCTOBJECT(DECODER) creates a new instance
+			%   of the class during deserialization. This method can be overridden
+			%   by subclasses to customize object construction.
+			%
+			%   Input arguments:
+			%   - DECODER: Decoder instance (JsonDecoder or XmlDecoder)
+			%
+			%   Output arguments:
+			%   - OBJ: Newly constructed instance
+			this = callConstructor(decoder, varargin{:});
 		end
 	end
 
@@ -83,6 +172,17 @@ classdef (HandleCompatible, Abstract) serializable
 
 	methods (Access = protected)
 		function this = decodeObject (this, decoder)
+			%DECODEOBJECT Protected method for custom decoding behavior
+			%   OBJ = DECODEOBJECT(OBJ, DECODER) decodes the object properties
+			%   from the decoder. This method can be overridden by subclasses
+			%   to customize how their instances are decoded.
+			%
+			%   Input arguments:
+			%   - this: Object being decoded
+			%   - decoder: Decoder instance (JsonDecoder or XmlDecoder)
+			%
+			%   Output arguments:
+			%   - OBJ: Decoded object instance
 			this = decoder.decodeObject(this);
 		end
 	end
