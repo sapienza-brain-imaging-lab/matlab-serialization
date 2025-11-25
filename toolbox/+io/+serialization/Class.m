@@ -55,6 +55,8 @@ classdef Class < handle
 		%ROOTNAME Name to use for root XML element
 		%   Custom name for the root element when serializing to XML
 		RootName(1,1)		string = missing
+
+		CapitalizeXmlNodeNames(1,1)	logical = false
 	end
 
 	properties (GetAccess = public, SetAccess = immutable, Transient)

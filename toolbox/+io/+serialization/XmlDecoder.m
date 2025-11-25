@@ -398,19 +398,29 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 					found = false;
 				end
 			else
+				if property.DefiningClass.CapitalizeXmlNodeNames
+					propName = upper(extractBefore(property.SerializedName, 2)) + extractAfter(property.SerializedName, 1);
+				else
+					propName = property.SerializedName;
+				end
 				if strlength(property.ArrayElementName) > 0
-					child = getChildren(this, property.SerializedName, "scalar");
+					if property.DefiningClass.CapitalizeXmlNodeNames
+						arrayName = upper(extractBefore(property.ArrayElementName, 2)) + extractAfter(property.ArrayElementName, 1);
+					else
+						arrayName = property.ArrayElementName;
+					end
+					child = getChildren(this, propName, "scalar");
 					if property.Optional
-						child = getChildren(child, property.ArrayElementName);
+						child = getChildren(child, arrayName);
 						found = ~isempty(child);
 					else
-						child = getChildren(child, property.ArrayElementName, "nonempty");
+						child = getChildren(child, arrayName, "nonempty");
 					end
 				elseif property.Optional
-					child = getChildren(this, property.SerializedName);
+					child = getChildren(this, propName);
 					found = ~isempty(child);
 				else
-					child = getChildren(this, property.SerializedName, "nonempty");
+					child = getChildren(this, propName, "nonempty");
 				end
 				if found
 					value = decodeValue(child, property.DataType);

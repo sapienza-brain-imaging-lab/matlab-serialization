@@ -152,6 +152,8 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			if optional && isMissing, return; end
 			if type == "primitive" && numElem == 1
 				setTextContent(this.root, value);
+			elseif type == "primitive" && numElem > 1
+				setTextContent(this.root, join(string(value), " "));
 			else
 				error('io:xmlencoder:textcontent', 'Items marked to be encoded as text nodes should contain a scalar primitive value.')
 			end
@@ -266,7 +268,7 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 				error('io:xmlencoder:setvalue', 'A node value must contain a scalar value.');
 			end
 			if type == "primitive"
-				setTextContent(this.root, value);
+				setTextContent(this.root, join(value, " "));
 			elseif type == "structure"
 				encodeScalarStruct(this, value);
 			elseif type == "object"
@@ -284,7 +286,7 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 				if S.textContent(i)
 					setText(this, value.(S.fieldNames{i}));
 				elseif S.attribute(i)
-					setAttribute(this, S.attributeNames{i}, value.(S.fieldNames{i}));
+					setAttribute(this, S.nodeNames{i}, value.(S.fieldNames{i}));
 				else
 					addChild(this, S.nodeNames{i}, value.(S.fieldNames{i}), false);
 				end
@@ -359,14 +361,24 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			elseif this.textContentSet
 				error('io:xmlencoder:textandattribute', 'When marking an object property to be encoded as a text node, all other properties shoud be marked to be encoded as attributes.');
 			else
+				if property.DefiningClass.CapitalizeXmlNodeNames
+					propName = upper(extractBefore(property.SerializedName, 2)) + extractAfter(property.SerializedName, 1);
+				else
+					propName = property.SerializedName;
+				end
 				if strlength(property.ArrayElementName) > 0
-					node = addXmlElement(this, property.SerializedName);
+					if property.DefiningClass.CapitalizeXmlNodeNames
+						arrayName = upper(extractBefore(property.ArrayElementName, 2)) + extractAfter(property.ArrayElementName, 1);
+					else
+						arrayName = property.ArrayElementName;
+					end
+					node = addXmlElement(this, propName);
 					tmpRoot = this.root;
 					this.root = node;
-					addChild(this, property.ArrayElementName, value, property.Optional);
+					addChild(this, arrayName, value, property.Optional);
 					this.root = tmpRoot;
 				else
-					addChild(this, property.SerializedName, value, property.Optional);
+					addChild(this, propName, value, property.Optional);
 				end
 				this.nodeContentSet = true;
 			end
