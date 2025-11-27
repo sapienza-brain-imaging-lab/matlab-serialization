@@ -1,21 +1,21 @@
 classdef Decoder < io.serializer
-%DECODER Abstract base class for deserialization operations
-%   This abstract class provides the foundation for converting serialized
-%   data (JSON, XML) back into MATLAB objects. It handles the decoding
-%   process, property management, and object construction.
-%
-%   Key features:
-%   - Automatic type conversion
-%   - Support for custom object construction
-%   - Property validation and optional properties
-%   - Post-decoding hooks for custom processing
-%   - Support for object reloading
-%
-%   This class is extended by:
-%   - io.serialization.JsonDecoder
-%   - io.serialization.XmlDecoder
-%
-%   See also IO.SERIALIZATION.JSONDECODER, IO.SERIALIZATION.XMLDECODER
+	%DECODER Abstract base class for deserialization operations
+	%   This abstract class provides the foundation for converting serialized
+	%   data (JSON, XML) back into MATLAB objects. It handles the decoding
+	%   process, property management, and object construction.
+	%
+	%   Key features:
+	%   - Automatic type conversion
+	%   - Support for custom object construction
+	%   - Property validation and optional properties
+	%   - Post-decoding hooks for custom processing
+	%   - Support for object reloading
+	%
+	%   This class is extended by:
+	%   - io.serialization.JsonDecoder
+	%   - io.serialization.XmlDecoder
+	%
+	%   See also IO.SERIALIZATION.JSONDECODER, IO.SERIALIZATION.XMLDECODER
 
 	properties (GetAccess = ?mixin.serializable, SetAccess = private, Transient)
 		%CLASSNAME Name of the class being decoded
@@ -36,7 +36,7 @@ classdef Decoder < io.serializer
 	end
 
 	methods (Access = protected, Static)
-		function options = setFileOptions (options, fileName)
+		function [options, text] = setFileOptions (options, fileName, arg)
 			%SETFILEOPTIONS Configure options for file-based decoding
 			%   OPTIONS = SETFILEOPTIONS(OPTIONS, FILENAME) updates the
 			%   decoding options with file-related settings
@@ -50,11 +50,17 @@ classdef Decoder < io.serializer
 			arguments
 				options(1,1)	io.serialization.DecodingOptions
 				fileName(1,1)	string
+				arg.ReadAsText(1,1)	logical
 			end
 
-			if isfile(fileName)
+			text = fileName;
+			fname = io.dirtags.apply(fileName);
+			if isfile(fname)
 				options.FileName = io.abspath(fileName);
 				options.ReferenceFolder = fileparts(options.FileName);
+				if arg.ReadAsText
+					text = fileread(fname, Encoding=options.Encoding);
+				end
 			else
 				options.FileName = string(missing);
 			end
@@ -162,7 +168,7 @@ classdef Decoder < io.serializer
 				decodeProperties(this);
 			end
 		end
-		
+
 		function decodeProperties (this)
 			this.ClassName = this.classTree(end).Name;
 			this.Properties = struct;

@@ -40,10 +40,7 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 				options(1,1)	io.serialization.JsonDecodingOptions = io.serialization.JsonDecodingOptions
 			end
 
-			options = io.serialization.Decoder.setFileOptions(options, text);
-			if ~ismissing(options.FileName)
-				text = fileread(options.FileName, Encoding=options.Encoding);
-			end
+			[options, text] = io.serialization.Decoder.setFileOptions(options, text, ReadAsText=true);
 			value = jsondecode(text);
 			this = io.serialization.JsonDecoder(value, options, true);
 		end

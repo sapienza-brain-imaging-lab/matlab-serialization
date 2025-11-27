@@ -23,7 +23,7 @@ classdef DecodingOptions
 	properties (Access = public)
 		%REFERENCEFOLDER Base folder for resolving relative paths
 		%   Default is the current working directory
-		ReferenceFolder(1,1)	string {mustBeFolder} = pwd
+		ReferenceFolder(1,1)	string = pwd
 
 		%MISSINGSTRINGS Strings to treat as missing values
 		%   Array of strings that should be converted to missing

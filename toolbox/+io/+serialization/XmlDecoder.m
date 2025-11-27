@@ -82,12 +82,8 @@ classdef (Sealed) XmlDecoder < io.serialization.Decoder
 			parser.Configuration.Comments = false;
 			parser.Configuration.AllowDoctype = true;
 			parser.Configuration.LoadExternalDTD = false;
-			options = io.serialization.Decoder.setFileOptions(options, text);
-			if ismissing(options.FileName)
-				document = parseString(parser, text);
-			else
-				document = parseFile(parser, options.FileName);
-			end
+			[options, text] = io.serialization.Decoder.setFileOptions(options, text, ReadAsText=true);
+			document = parseString(parser, text);
 			root = getDocumentElement(document);
 			if strlength(options.RootName) > 0 && root.TagName ~= options.RootName
 				error('Root tag of this XML document is "%s", but should be "%s".', root.TagName, options.RootName);
