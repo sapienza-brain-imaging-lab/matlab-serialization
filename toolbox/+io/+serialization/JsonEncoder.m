@@ -189,6 +189,9 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 		%   - Manages missing values according to options
 		%
 		function [value, shouldEncode] = encodeValue (this, value, optional)
+			if isa(value, 'function_handle')
+				value = string(func2str(value));
+			end
 			if optional && all(ismissing(value(:)))
 				shouldEncode = false;
 				return
