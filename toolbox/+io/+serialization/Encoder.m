@@ -79,6 +79,12 @@ classdef Encoder < io.serializer
 			%
 			%   Output arguments:
 			%   - NODES: Array of encoder nodes, one per object
+
+			if isempty(object)
+				child = [];
+				return;
+			end
+			
 			[classInfo, props] = getClass(this, class(object));
 			for i=1:numel(object)
 				child(i) = createObjectNode(this, name); %#ok<AGROW>
