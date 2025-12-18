@@ -251,11 +251,11 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 			%   Output arguments:
 			%   - NODE: Array of JsonDecoder objects
 			node = io.serialization.JsonDecoder.empty;
-			fn = fieldnames(this.node);
+			fn = string(fieldnames(this.node));
 			for i=1:length(fn)
-				value = this.node.(fn{i});
+				value = this.node.(fn(i));
 				assert(isstruct(value) && isscalar(value));
-				value.(dictionaryKey) = fn{i};
+				value.(dictionaryKey) = fn(i);
 				node(i) = io.serialization.JsonDecoder(value, this.Options);
 			end
 		end
