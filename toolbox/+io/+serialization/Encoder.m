@@ -130,7 +130,7 @@ classdef Encoder < io.serializer
 				end
 				if ~prop.Optional ...
 						|| prop.SaveIfDefault ...
-						|| ~isequal(prop.DefaultValue, value)
+						|| ~isequaln(prop.DefaultValue, value)
 					encodeObjectProperty(this, prop, value);
 				end
 			end
