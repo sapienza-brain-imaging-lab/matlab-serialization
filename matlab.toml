@@ -1,0 +1,45 @@
+name = "Serialization Toolbox"
+
+[folders]
+path = [
+    "tests",
+    "toolbox",
+]
+test = [
+    "tests/+test",
+]
+
+[project]
+summary = "Save MATLAB data and objects as JSON, XML and TSV, and work with files and paths"
+
+[project.labels."Toolbox - Toolbox1"]
+"Toolbox Image File" = [
+]
+"App Gallery File" = [
+]
+"Getting Started Guide" = [
+    "toolbox/doc/GettingStarted.mlx",
+]
+
+[[package]]
+supported-platforms = [
+    "windows",
+    "linux",
+    "macos",
+    "matlabonline",
+]
+release-compatibility = ">=24.2.*"
+use-license-bsd = false
+output-folder = "release"
+output-file-name = "matlab-serialization.mltbx"
+provider.organization = "Sapienza University"
+provider.name = "Gaspare Galati"
+provider.email = "gaspare.galati@uniroma1.it"
+name = "SerializationToolbox"
+description = "Encode and decode MATLAB objects to and from JSON and XML, customize how classes are encoded, keep track of the files they refer to, read and write TSV tables, and work with paths and folders"
+display-name = "Serialization Toolbox"
+summary = "Save MATLAB data and objects as JSON, XML and TSV, and work with files and paths"
+package-root = "toolbox"
+version = "0.1.0"
+getting-started-file = "toolbox/doc/GettingStarted.mlx"
+id = "38ce881e-0cc2-4fd2-b6ba-0675203902ff"

@@ -171,14 +171,6 @@ classdef Property < handle
 				disp(table([this.PropertyName]', [this.SerializedName]', [this.DataType]', {this.Encoder}', {this.Decoder}', [this.SerializationMode]', [this.Optional]', ...
 					'VariableNames', {'PropertyName', 'SerializedName', 'DataType', 'Encoder', 'Decoder', 'SerializationMode', 'Optional'}))
 			end
-
-			function dt = getDataType (dt)
-				if isempty(dt)
-					dt = string(missing);
-				else
-					dt = dt.Name;
-				end
-			end
 		end
 
 		function delete (this)
@@ -208,20 +200,5 @@ function val = mustBeValidString (val)
 	%   Ensures the string can be used as a valid MATLAB identifier
 	arguments
 		val(1,1)	string {mustBeValidVariableName}
-	end
-end
-
-function flag = isSerializable (metaClass)
-	%ISSERIALIZABLE Check if class inherits from mixin.serializable
-	%   FLAG = ISSERIALIZABLE(CLASS) returns true if the class or any
-	%   of its superclasses inherits from mixin.serializable
-	%   
-	%   Recursively checks the inheritance hierarchy
-	flag = any(strcmp({metaClass.Name}, 'mixin.serializable'));
-	if ~flag
-		parent = cat(1, metaClass.SuperclassList);
-		if ~isempty(parent)
-			flag = isSerializable(parent);
-		end
 	end
 end

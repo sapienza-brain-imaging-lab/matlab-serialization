@@ -9,10 +9,7 @@
 %   - Missing value handling (inherited)
 %
 %   Example:
-%      % Create options with custom settings
-%      opts = JsonDecodingOptions('Encoding', 'UTF-8');
-%      % Use options in jsondecode
-%      obj = jsondecode(template, jsonStr, 'Options', opts);
+%      obj = io.jsondecode("data.json", "MyClass", Encoding="UTF-8");
 %
 %   See also IO.SERIALIZATION.DECODINGOPTIONS, JSONDECODE
 classdef JsonDecodingOptions < io.serialization.DecodingOptions

@@ -91,7 +91,7 @@ classdef dirtags < handle
 			assert(length(tag) == length(folder), 'Matrix dimensions must agree.');
 			instance = io.dirtags.instance;
 			for i=1:length(tag)
-				instance.refs.(tag(i)) = folder(i);
+				instance.refs.(tag(i)) = char(folder(i));
 			end
 			save(instance);
 		end

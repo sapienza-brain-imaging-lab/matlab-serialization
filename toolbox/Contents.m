@@ -1,3 +1,3 @@
-% Object serialization engine
-% Version 0.1.0 22-Jul-2025
+% Serialization Toolbox
+% Version 0.1.0 30-Dec-2026
 %

@@ -1,2 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Info description="Encode/decode MATLAB objects to/from JSON and XML, customize how classes are encoded, perform custom logic before encoding/after decoding."/>

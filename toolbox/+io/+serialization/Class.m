@@ -188,7 +188,7 @@ classdef Class < handle
 			prop = [prop{:}];
 		end
 
-		function addProperty (this, propertyName, arg)
+		function prop = addProperty (this, propertyName, arg)
 			%ADDPROPERTY Add a custom property for serialization
 			%   ADDPROPERTY(OBJ, NAME, OPTIONS) adds a new property to be
 			%   included in serialization, even if it's not a real property

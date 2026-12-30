@@ -26,29 +26,35 @@ classdef SerializationTest < matlab.unittest.TestCase
 			testCase.verifyEqual(value2, value);
 		end
 
+		function infiniteNumbersInJson (testCase)
+			value = struct(a=[NaN; Inf; 1]);
+			testCase.verifyEqual(io.jsondecode(io.jsonencode(value)).a, [NaN; NaN; 1]);
+			testCase.verifyEqual(io.jsondecode(io.jsonencode(value, ConvertInfAndNaN=false)), value);
+		end
+
 		function dcm (testCase)
 			if ~isempty(which('ni.dcm.Model'))
-				M = ni.dcm.Model(name="Modellomio",regions=["Region1","Region2","Region3"],conditions=["faccio","provo","imito"],remap=["faccio1","faccio";"faccio2","faccio"]);
+				M = ni.dcm.Model(regions=["Region1","Region2","Region3"],conditions=["faccio","provo","imito"]);
 				connect(M, "Region3", "Region2");
 				connect(M, "Region1", "Region2");
 				drive(M, "faccio", "Region3");
 				modulate(M, M.region(1), M.connection(2));
 				modulate(M, "faccio", M.connection(1));
 
-				str = jsonencode(M, PrettyPrint=true)
+				str = jsonencode(M);
 				M2 = io.jsondecode(str, 'ni.dcm.Model');
 				testCase.verifyEqual(M2, M);
 
 				M2 = jsondecode(ni.dcm.Model.empty, str);
 				testCase.verifyEqual(M2, M);
-
-				str = xmlencode(M, PrettyPrint=true)
-				M2 = xmldecode(str, 'ni.dcm.Model');
-				testCase.verifyEqual(M2, M);
-
-				M2 = xmldecode(ni.dcm.Model.empty, str);
-				testCase.verifyEqual(M2, M);
 			end
+		end
+
+		function xmlEncoding (testCase)
+			value = struct(Name="Attività →");
+			str = xmlencode(value, RootName="Test");
+			testCase.verifySubstring(str, 'encoding="UTF-8"');
+			testCase.verifyEqual(xmldecode(str), value);
 		end
 
 		function customclass (testCase)

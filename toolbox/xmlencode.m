@@ -1,5 +1,12 @@
 function [varargout] = xmlencode (data, fileName, options)
-	% Convert the data to XML format
+	%XMLENCODE   Write data as XML
+	%   TEXT = XMLENCODE(DATA) writes a structure or an object as XML text.
+	%
+	%   XMLENCODE(DATA, FILE) writes it to a file.
+	%
+	%   XMLENCODE(..., NAME=VALUE) changes the options of IO.SERIALIZATION.XMLENCODINGOPTIONS.
+	%
+	%   See also XMLDECODE, IO.JSONENCODE, MIXIN.SERIALIZABLE
 
 	arguments
 		data

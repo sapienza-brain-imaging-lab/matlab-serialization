@@ -16,9 +16,8 @@
 %      decoder = JsonDecoder.decode(jsonStr);
 %      obj = decoder.getValue();
 %
-%      % Decode from a JSON file with options
-%      options = JsonDecodingOptions('FileName', 'data.json');
-%      decoder = JsonDecoder.decode(missing, options);
+%      % Decode a JSON file
+%      decoder = JsonDecoder.decode("data.json");
 %
 %   See also IO.SERIALIZATION.JSONENCODINGPTIONS, JSONDECODE, MIXIN.SERIALIZABLE
 classdef (Sealed) JsonDecoder < io.serialization.Decoder
@@ -116,6 +115,7 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 			%   
 			%   Output arguments:
 			%   - OBJ: Updated decoder instance ready for array decoding
+			if isempty(this), return; end
 			dictKey = getDictionaryKey(classTree);
 			if strlength(dictKey) > 0
 				if ~isscalar(this)
@@ -310,6 +310,7 @@ classdef (Sealed) JsonDecoder < io.serialization.Decoder
 			%   - VALID: Logical indicating if conversion was successful
 			str = this.node;
 			valid = true;
+			value = missing;
 			switch dataType
 				case "string"
 					if isstring(str)

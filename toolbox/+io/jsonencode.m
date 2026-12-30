@@ -1,5 +1,12 @@
 function [varargout] = jsonencode (data, fileName, options)
-	% Convert the data to JSON format
+	%IO.JSONENCODE   Write data as JSON
+	%   TEXT = IO.JSONENCODE(DATA) writes a structure or an object as JSON text.
+	%
+	%   IO.JSONENCODE(DATA, FILE) writes it to a file.
+	%
+	%   IO.JSONENCODE(..., NAME=VALUE) changes the options of IO.SERIALIZATION.JSONENCODINGOPTIONS.
+	%
+	%   See also IO.JSONDECODE, XMLENCODE, MIXIN.SERIALIZABLE
 
 	arguments
 		data

@@ -122,7 +122,9 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 				writeToFile(writer, doc, this.Options.FileName, this.Options.Encoding);
 			end
 			if nargout || ~hasFilename
-				varargout{1} = writeToString(writer, doc);
+				% Strings are always declared as UTF-16, but they are to be saved with this encoding
+				str = writeToString(writer, doc);
+				varargout{1} = regexprep(str, '^(<\?xml[^>]*encoding=")[^"]*', "$1" + this.Options.Encoding, 'once');
 			end
 		end
 
@@ -151,7 +153,9 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			[value, type, numElem, isMissing] = checkDataType(this, value);
 			if optional && isMissing, return; end
 			if type == "primitive" && numElem == 1
-				setTextContent(this.root, value);
+				if ~ismissing(value)
+					setTextContent(this.root, value);
+				end
 			elseif type == "primitive" && numElem > 1
 				setTextContent(this.root, join(string(value), " "));
 			else
@@ -179,7 +183,7 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 			arguments
 				this(1,1)		io.serialization.XmlEncoder
 				name(1,1)		string {mustBeValidVariableName}
-				value(1,1)		string
+				value
 				optional(1,1)	logical = false
 			end
 
@@ -219,6 +223,9 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 
 			[value, type, numElem, isMissing] = checkDataType(this, value);
 			if numElem == 0 || (optional && isMissing), return; end
+			if numElem > 1 && ~isvector(value)
+				error('io:xmlencoder:matrix', 'Cannot serialize "%s": XML can only contain vectors, not matrices.', name);
+			end
 
 			if type == "primitive"
 				for i=1:numel(value)
@@ -318,14 +325,16 @@ classdef (Sealed) XmlEncoder < io.serialization.Encoder
 		function node = addXmlElement (this, name, value)
 			node = createElement(getOwnerDocument(this.root), name);
 			node = appendChild(this.root, node);
-			if nargin > 2
+			if nargin > 2 && ~ismissing(value)
 				setTextContent(node, value);
 			end
 		end
 
 		function node = addXmlAttribute (this, name, value)
 			node = createAttribute(getOwnerDocument(this.root), name);
-			node.Value = value;
+			if ~ismissing(value)
+				node.Value = value;
+			end
 			setAttributeNode(this.root, node);
 		end
 
@@ -395,14 +404,21 @@ function [data, type, numElem, isMissing] = parseDataType (data, missingString)
 		type = "primitive";
 		numElem = numel(data);
 		isMissing = true;
-	elseif islogical(data) || isnumeric(data) ...
-			|| isenum(data) || iscategorical(data) ...
-			|| isdatetime(data) || isduration(data)
+	elseif isnumeric(data) && ~isenum(data)
+		data = numberToString(data);
+		type = "primitive";
+		numElem = numel(data);
+		isMissing = all(data(:) == "NaN");
+	elseif isdatetime(data) || isduration(data)
+		data = timeToString(data);
+		type = "primitive";
+		numElem = numel(data);
+		isMissing = areAllMissing(data);
+	elseif islogical(data) || isenum(data) || iscategorical(data)
 		data = string(data);
 		type = "primitive";
 		numElem = numel(data);
 		isMissing = areAllMissing(data);
-		data(ismissing(data)) = "NaN";
 	elseif ischar(data) || iscellstr(data) || isstring(data)
 		data = string(data);
 		type = "primitive";

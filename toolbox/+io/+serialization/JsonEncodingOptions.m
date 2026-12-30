@@ -6,15 +6,13 @@
 %   Properties:
 %     EncodeAsArray - If true, forces encoding as JSON array even for single
 %                     objects. Default is false.
-%     ConvertInfAndNaN - If true, converts Inf and NaN to valid JSON values.
+%     ConvertInfAndNaN - If true, writes Inf and NaN as null, that is read
+%                        back as NaN. If false, writes them as they are:
+%                        MATLAB can read them, but they are not valid JSON.
 %                        Default is true.
 %
 %   Example:
-%      % Create options with custom settings
-%      opts = JsonEncodingOptions('EncodeAsArray', true, ...
-%                                'ConvertInfAndNaN', false);
-%      % Use options in jsonencode
-%      json = jsonencode(obj, 'Options', opts);
+%      json = jsonencode(obj, EncodeAsArray=true, ConvertInfAndNaN=false);
 %
 %   See also IO.SERIALIZATION.ENCODINGOPTIONS, JSONENCODE
 classdef JsonEncodingOptions < io.serialization.EncodingOptions
@@ -24,8 +22,9 @@ classdef JsonEncodingOptions < io.serialization.EncodingOptions
 		EncodeAsArray(1,1)		logical = false
 
 		%CONVERTINFANDNAN Convert Inf/NaN to valid JSON
-		%   If true, converts Inf and NaN values to strings that can be
-		%   correctly decoded back. If false, they will be encoded as null
+		%   If true, writes Inf and NaN as null, that is read back as NaN.
+		%   If false, writes them as they are: not valid JSON, but MATLAB
+		%   can read it
 		ConvertInfAndNaN(1,1)	logical = true
 	end
 

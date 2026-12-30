@@ -198,8 +198,9 @@ classdef (Sealed) JsonEncoder < io.serialization.Encoder
 			end
 
 			shouldEncode = true;
-			if isenum(value) || iscategorical(value) ...
-					|| isdatetime(value) || isduration(value)
+			if isdatetime(value) || isduration(value)
+				value = timeToString(value);
+			elseif isenum(value) || iscategorical(value)
 				value = string(value);
 			elseif ischar(value) || iscellstr(value) || isstring(value)
 				value = string(value);
